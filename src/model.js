@@ -166,14 +166,31 @@ export function planStatus(plan, today = todayISO()) {
   return 'ativa';
 }
 
+export const PERIOD_LABEL = { ativa: 'no período', futura: 'futura', encerrada: 'encerrada' };
+
+// Planilha ativa: a escolhida pelo usuário; senão, a que está no período. Planilhas desativadas nunca entram.
 export function getActivePlan(data, today = todayISO()) {
-  const byId = data.plans.find((p) => p.id === data.activePlanId);
+  const plans = data.plans.filter((p) => !p.inactive);
+  const byId = plans.find((p) => p.id === data.activePlanId);
   if (byId) return byId;
   return (
-    data.plans.find((p) => planStatus(p, today) === 'ativa') ||
-    [...data.plans].sort((a, b) => (b.start || '').localeCompare(a.start || ''))[0] ||
+    plans.find((p) => planStatus(p, today) === 'ativa') ||
+    [...plans].sort((a, b) => (b.start || '').localeCompare(a.start || ''))[0] ||
     null
   );
+}
+
+// Liga/desliga uma planilha como ativa (mutação de dados)
+export function setPlanActive(d, id, on) {
+  const p = d.plans.find((x) => x.id === id);
+  if (!p) return;
+  if (on) {
+    p.inactive = false;
+    d.activePlanId = id;
+  } else {
+    p.inactive = true;
+    if (d.activePlanId === id) d.activePlanId = null;
+  }
 }
 
 // ---------- calendário ----------

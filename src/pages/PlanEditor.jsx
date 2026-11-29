@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useData } from '../store.jsx';
-import { blockLabel, getActivePlan, planStatus, uid, WORKOUT_COLORS, WEEKDAYS_LONG } from '../model.js';
+import { blockLabel, getActivePlan, PERIOD_LABEL, planStatus, setPlanActive, uid, WORKOUT_COLORS, WEEKDAYS_LONG } from '../model.js';
 import { Empty, Field, Icon, WeekdayPicker } from '../components/ui.jsx';
 import WorkoutBody, { relabel } from '../components/WorkoutBody.jsx';
 
@@ -32,13 +32,14 @@ export default function PlanEditor({ id }) {
           <a className="sub backlink" href="#/treinos/planilhas">‹ Treinos</a>
           <input className="title-in" value={plan.name} onChange={(e) => muP((p) => (p.name = e.target.value))} aria-label="Nome da planilha" />
           <div className="sub">
-            {plan.start?.split('-').reverse().join('/')} → {plan.end?.split('-').reverse().join('/')} · {plan.mode === 'rotation' ? 'Rodízio' : 'Dias fixos'} · {planStatus(plan)}
-            {active ? ' · planilha ativa' : ''}
+            {plan.start?.split('-').reverse().join('/')} → {plan.end?.split('-').reverse().join('/')} · {plan.mode === 'rotation' ? 'Rodízio' : 'Dias fixos'} · {PERIOD_LABEL[planStatus(plan)]}
           </div>
         </div>
         <div className="row gap8 wrap">
           <button className="btn ghost" onClick={() => setShowPlan((s) => !s)}><Icon name="cal" size={18} /> Período e agenda</button>
-          {!active && <button className="btn ghost" onClick={() => update((d) => (d.activePlanId = plan.id))}>Tornar ativa</button>}
+          <label className={'btn ghost toggle' + (active ? ' on' : '')} title="A planilha ativa é a usada em Hoje e no Calendário">
+            <input type="checkbox" checked={active} onChange={(e) => update((d) => setPlanActive(d, plan.id, e.target.checked))} /> Planilha ativa
+          </label>
         </div>
       </div>
 

@@ -10,7 +10,7 @@ export default function CalendarPage() {
   const today = todayISO();
   const active = getActivePlan(data, today);
   const [planId, setPlanId] = useState(active?.id);
-  const plan = data.plans.find((p) => p.id === planId) || active;
+  const plan = data.plans.find((p) => p.id === planId) || active || data.plans[0];
   const [month, setMonth] = useState(() => today.slice(0, 7));
   const [sel, setSel] = useState(today);
   const start = useStartWorkout();

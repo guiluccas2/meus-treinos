@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useData } from '../store.jsx';
-import { addDays, daysBetween, fmtDate, getActivePlan, planStatus, todayISO, uid, WORKOUT_COLORS, workoutStats, WEEKDAYS_LONG } from '../model.js';
+import { addDays, daysBetween, fmtDate, getActivePlan, PERIOD_LABEL, planStatus, setPlanActive, todayISO, uid, WORKOUT_COLORS, workoutStats, WEEKDAYS_LONG } from '../model.js';
 import { applyDraft, datesFromName, docxToText, parsePlanText } from '../importDocx.js';
 import { Empty, Field, Icon, Modal, WeekdayPicker, go, useHashRoute } from '../components/ui.jsx';
 
@@ -214,17 +214,24 @@ export default function Plans() {
                   <h2>{p.name}</h2>
                   <div className="sub">{fmtDate(p.start, { year: true })} → {fmtDate(p.end, { year: true })} · {p.mode === 'rotation' ? 'Rodízio' : 'Dias fixos'}</div>
                 </a>
-                <span className={'tag ' + (status === 'ativa' ? '' : 'neutral')} style={status === 'ativa' ? { '--c': 'var(--ok)' } : undefined}>{status}</span>
+                <span className="row gap6">
+                  {active?.id === p.id && <span className="tag" style={{ '--c': 'var(--ok)' }}>ativa</span>}
+                  <span className="tag neutral">{PERIOD_LABEL[status]}</span>
+                </span>
               </div>
               <div className="row gap6 wrap" style={{ margin: '10px 0' }}>
                 {p.workouts.map((w) => (
                   <span key={w.id} className="tag neutral"><i className="cdot" style={{ background: w.color }} /> {w.name} · {workoutStats(w).ex} ex.</span>
                 ))}
               </div>
-              <div className="sub">{done} treinos registrados{active?.id === p.id ? ' · planilha ativa' : ''}</div>
+              <div className="sub">{done} treinos registrados{active?.id === p.id ? ' · planilha ativa' : p.inactive ? ' · desativada' : ''}</div>
               <div className="row gap6 wrap" style={{ marginTop: 12 }}>
                 <a className="btn sm" href={'#/planilha/' + p.id}><Icon name="edit" size={15} /> Editar</a>
-                {active?.id !== p.id && <button className="btn sm ghost" onClick={() => update((d) => (d.activePlanId = p.id))}>Tornar ativa</button>}
+                {active?.id === p.id ? (
+                  <button className="btn sm ghost" onClick={() => update((d) => setPlanActive(d, p.id, false))}>Desativar</button>
+                ) : (
+                  <button className="btn sm ghost" onClick={() => update((d) => setPlanActive(d, p.id, true))}>Tornar ativa</button>
+                )}
                 <button className="btn sm ghost" onClick={() => {
                   const c = clonePlan(p, addDays(p.end, 1));
                   update((d) => d.plans.push(c));
