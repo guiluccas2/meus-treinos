@@ -5,7 +5,7 @@ import {
   startOfWeek, todayISO, weekday, workoutAny, workoutStats, WEEKDAYS, parseISO
 } from '../model.js';
 import { Empty, Icon, go } from '../components/ui.jsx';
-import WorkoutPreview from '../components/WorkoutPreview.jsx';
+import { WorkoutSummary } from '../components/WorkoutPreview.jsx';
 
 export function planStats(plan, sched, sessions, today) {
   let planned = 0, done = 0;
@@ -202,7 +202,7 @@ export default function Today() {
               <button className="btn ghost" onClick={() => setSel(nextUp.date)}>Ver dia</button>
               <button className="btn" onClick={() => start(plan, nextUp.workout, sel <= today ? sel : today)}>Fazer {sel === today ? 'hoje' : 'agora'}</button>
             </div>
-            <WorkoutPreview workout={nextUp.workout} />
+            <WorkoutSummary workout={nextUp.workout} />
           </div>
         )}
         {entries.map((e, i) => {
@@ -211,7 +211,6 @@ export default function Today() {
             return (
               <div key={i} className="card rest"><b>Treino não realizado</b><p className="sub">Dia de treino do rodízio sem registro.</p></div>
             );
-          const s = workoutStats(w);
           const session = e.sessionId && data.sessions.find((x) => x.id === e.sessionId);
           return (
             <div key={i} className="card wcard" style={{ '--w': w.color }}>
@@ -220,9 +219,6 @@ export default function Today() {
                 <div style={{ flex: 1 }}>
                   <h2>{w.name}{w.subtitle ? <span className="mut"> — {w.subtitle}</span> : null}{e.standalone && <span className="mut"> · avulso</span>}</h2>
                   <div className="row gap6 wrap">
-                    <span className="tag neutral">{s.ex} exercícios</span>
-                    <span className="tag neutral">{s.sets} séries</span>
-                    <span className="tag neutral">{s.blocks} blocos</span>
                     {e.status === 'done' && <span className="tag" style={{ '--c': 'var(--ok)' }}>✓ Concluído</span>}
                     {e.status === 'missed' && <span className="tag" style={{ '--c': 'var(--bad)' }}>✕ Não realizado</span>}
                     {e.status === 'partial' && <span className="tag" style={{ '--c': 'var(--warn)' }}>Em andamento</span>}
@@ -239,7 +235,7 @@ export default function Today() {
               {session?.status === 'done' && (
                 <div className="sub" style={{ margin: '0 0 8px' }}>Volume: {sessionVolume(session).toLocaleString('pt-BR')} kg{session.notes ? ' · ' + session.notes : ''}</div>
               )}
-              <WorkoutPreview workout={w} />
+              <WorkoutSummary workout={w} />
             </div>
           );
         })}

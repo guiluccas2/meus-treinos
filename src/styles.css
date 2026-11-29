@@ -448,3 +448,4 @@ h1, h2, h3, b, .sub { overflow-wrap: anywhere; }
 .wodmini.rest, .wodmini.prep { border-color: var(--warn); }
 .wodmini.rest b, .wodmini.prep b { color: var(--warn); }
 .wodmini.done { border-color: var(--ok); }
+.wsum { display: flex; flex-direction: column; gap: 8px; }
