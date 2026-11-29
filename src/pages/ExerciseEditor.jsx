@@ -223,8 +223,8 @@ export default function ExerciseEditor({ id }) {
             <h2>Onde é usado</h2>
             {!uses.length && <div className="sub">Não está em nenhuma planilha.</div>}
             {uses.map((u, i) => (
-              <a key={i} className="userow" href={'#/planilha/' + u.plan.id}>
-                <i className="cdot" style={{ background: u.workout.color }} /> {u.plan.name} · {u.workout.name} · bloco {u.block.label}
+              <a key={i} className="userow" href={u.plan ? '#/planilha/' + u.plan.id : '#/avulso/' + u.workout.id}>
+                <i className="cdot" style={{ background: u.workout.color }} /> {u.plan ? u.plan.name : 'Avulso'} · {u.workout.name} · bloco {u.block.label}
               </a>
             ))}
           </div>

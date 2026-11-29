@@ -6,6 +6,7 @@ import { Empty, Icon, TypeTags, go, hasMedia } from '../components/ui.jsx';
 export function usageOf(data, exId) {
   const out = [];
   for (const p of data.plans) for (const w of p.workouts) for (const b of w.blocks) for (const it of b.items) if (it.exerciseId === exId) out.push({ plan: p, workout: w, block: b, item: it });
+  for (const w of data.workouts || []) for (const b of w.blocks) for (const it of b.items) if (it.exerciseId === exId) out.push({ plan: null, workout: w, block: b, item: it });
   return out;
 }
 
@@ -52,7 +53,7 @@ export default function Library() {
               <span className="excard-t">
                 <b>{e.name}</b>
                 <span className="row gap6 wrap"><TypeTags ids={e.typeIds} small />{e.region && <span className="tag sm neutral">{e.region}</span>}</span>
-                <small className="mut">{uses ? `em ${uses} treino${uses > 1 ? 's' : ''}` : 'não usado em planilhas'}{e.media?.animation ? ' · animação IA' : ''}</small>
+                <small className="mut">{uses ? `em ${uses} treino${uses > 1 ? 's' : ''}` : 'não usado em treinos'}{e.media?.animation ? ' · animação IA' : ''}</small>
               </span>
             </a>
           );

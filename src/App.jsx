@@ -4,7 +4,9 @@ import { applyTheme } from './themes.js';
 import { Icon, useHashRoute } from './components/ui.jsx';
 import Today from './pages/Today.jsx';
 import CalendarPage from './pages/CalendarPage.jsx';
-import Plans from './pages/Plans.jsx';
+import Workouts from './pages/Workouts.jsx';
+import WorkoutEditor from './pages/WorkoutEditor.jsx';
+import { setAlertSettings } from './alerts.js';
 import PlanEditor from './pages/PlanEditor.jsx';
 import Session from './pages/Session.jsx';
 import Library from './pages/Library.jsx';
@@ -15,12 +17,12 @@ import Settings from './pages/Settings.jsx';
 const NAV = [
   ['hoje', 'Hoje', 'home'],
   ['calendario', 'Calendário', 'cal'],
-  ['planilhas', 'Planilhas', 'list'],
+  ['treinos', 'Treinos', 'list'],
   ['exercicios', 'Exercícios', 'dumbbell'],
   ['evolucao', 'Evolução', 'chart'],
   ['config', 'Ajustes', 'gear']
 ];
-const SECTION = { planilha: 'planilhas', exercicio: 'exercicios', treino: 'hoje' };
+const SECTION = { planilha: 'treinos', planilhas: 'treinos', avulso: 'treinos', exercicio: 'exercicios', treino: 'hoje' };
 
 export function SyncBadge({ compact }) {
   const { sync, syncNow } = useData();
@@ -45,6 +47,7 @@ export default function App() {
   const { data } = useData();
   const route = useHashRoute();
   const { theme, mode } = data.settings;
+  setAlertSettings(data.settings);
 
   useEffect(() => {
     applyTheme(theme, mode);
@@ -60,7 +63,9 @@ export default function App() {
   let page;
   switch (route.page) {
     case 'calendario': page = <CalendarPage />; break;
-    case 'planilhas': page = <Plans />; break;
+    case 'treinos':
+    case 'planilhas': page = <Workouts />; break;
+    case 'avulso': page = <WorkoutEditor id={route.id} />; break;
     case 'planilha': page = <PlanEditor id={route.id} />; break;
     case 'treino': page = <Session id={route.id} />; break;
     case 'exercicios': page = <Library />; break;

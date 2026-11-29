@@ -4,6 +4,17 @@ import { THEMES } from '../themes.js';
 import { uid } from '../model.js';
 import { createRepo, getRepo, getUser } from '../github.js';
 import { Field, Icon } from '../components/ui.jsx';
+import { alarm, beep, requestNotify, setAlertSettings, unlockAudio } from '../alerts.js';
+
+function Group({ label, hint, children }) {
+  return (
+    <div className="field">
+      <span className="lbl">{label}</span>
+      {children}
+      {hint && <span className="hint">{hint}</span>}
+    </div>
+  );
+}
 
 function GitHubCard() {
   const { cfg, connect, sync, syncNow } = useData();
@@ -183,8 +194,30 @@ export default function Settings() {
             <h2 style={{ margin: 0 }}>Treino</h2>
             <div className="grid2">
               <Field label="Descanso padrão (segundos)"><input inputMode="numeric" value={S.defaultRest} onChange={(e) => setS('defaultRest', Number(e.target.value) || 0)} /></Field>
-              <Field label="Aviso ao fim do descanso"><label className="check"><input type="checkbox" checked={S.sound} onChange={(e) => setS('sound', e.target.checked)} /> Som (e vibração no celular)</label></Field>
+              <Group label="Avisos dos temporizadores">
+                <label className="check"><input type="checkbox" checked={S.sound} onChange={(e) => setS('sound', e.target.checked)} /> Som</label>
+                <label className="check"><input type="checkbox" checked={S.vibrate !== false} onChange={(e) => setS('vibrate', e.target.checked)} /> Vibração (Android)</label>
+                <label className="check"><input type="checkbox" checked={S.countdown !== false} onChange={(e) => setS('countdown', e.target.checked)} /> Bipes de contagem 3-2-1</label>
+              </Group>
+              <Group label="Execução">
+                <label className="check"><input type="checkbox" checked={S.autoAdvance !== false} onChange={(e) => setS('autoAdvance', e.target.checked)} /> Ir para o próximo exercício ao concluir a série (biset/triset/circuito)</label>
+              </Group>
+              <Group label="Notificações" hint="Avisa o fim do descanso e as viradas de tempo quando o app está em segundo plano ou com a tela bloqueada. No iPhone, só funciona com o app instalado na tela de início (iOS 16.4+).">
+                <label className="check"><input type="checkbox" checked={!!S.notify} onChange={async (e) => {
+                  const on = e.target.checked;
+                  if (on) {
+                    const r = await requestNotify();
+                    if (r !== 'granted') {
+                      alert(r === 'unsupported' ? 'Este navegador não suporta notificações.' : 'Permissão de notificação negada. Libere nas configurações do navegador.');
+                      return;
+                    }
+                  }
+                  setS('notify', on);
+                }} /> Mostrar notificações</label>
+                <button type="button" className="btn xs ghost" style={{ alignSelf: 'flex-start' }} onClick={() => { unlockAudio(); setAlertSettings({ ...S, sound: true, vibrate: true }); beep('tick'); setTimeout(() => alarm('Teste', 'Assim será o aviso do fim do descanso'), 600); }}><Icon name="bell" size={14} /> Testar aviso</button>
+              </Group>
             </div>
+            <p className="sub" style={{ margin: 0 }}>Durante o treino a tela fica ligada automaticamente (quando o navegador permite).</p>
           </div>
           <div className="card stack">
             <h2 style={{ margin: 0 }}>Instalar como app</h2>
@@ -225,7 +258,7 @@ export default function Settings() {
             items={data.methods}
             withDesc
             onChange={(v) => update((d) => (d.methods = v))}
-            usedCount={(id) => data.plans.reduce((a, p) => a + p.workouts.reduce((b, w) => b + w.blocks.filter((x) => x.methodId === id).length, 0), 0)}
+            usedCount={(id) => [...data.plans.flatMap((p) => p.workouts), ...(data.workouts || [])].reduce((b, w) => b + w.blocks.filter((x) => x.methodId === id).length, 0)}
           />
         </div>
       </div>

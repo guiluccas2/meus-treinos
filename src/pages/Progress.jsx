@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useData } from '../store.jsx';
-import { addDays, exerciseHistory, fmtDate, sessionVolume, startOfWeek, todayISO } from '../model.js';
+import { activeSeconds, addDays, exerciseHistory, fmtDate, sessionVolume, startOfWeek, todayISO } from '../model.js';
 import { Empty } from '../components/ui.jsx';
 
 function LineChart({ points, unit, height = 200 }) {
@@ -88,7 +88,7 @@ export default function Progress() {
     return { l: fmtDate(s).slice(0, 5), v: done.filter((x) => x.date >= s && x.date <= e).length, cur: i === 11 };
   });
   const totalVol = done.reduce((a, s) => a + sessionVolume(s), 0);
-  const mins = done.filter((s) => s.finishedAt).reduce((a, s) => a + (new Date(s.finishedAt) - new Date(s.startedAt)) / 60000, 0);
+  const mins = done.filter((s) => s.finishedAt && s.startedAt).reduce((a, s) => a + activeSeconds(s) / 60, 0);
 
   if (!done.length && !withHist.length)
     return <div className="page"><h1>Evolução</h1><Empty title="Ainda sem registros" icon="chart"><p>Registre cargas e repetições nos treinos para ver sua evolução aqui.</p></Empty></div>;

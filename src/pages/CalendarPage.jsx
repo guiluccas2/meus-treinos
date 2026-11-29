@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useData } from '../store.jsx';
-import { addDays, buildSchedule, fmtDate, getActivePlan, MONTHS, parseISO, todayISO, toISO, sessionVolume, WEEKDAYS } from '../model.js';
+import { addDays, buildSchedule, fmtDate, workoutAny, getActivePlan, MONTHS, parseISO, todayISO, toISO, sessionVolume, WEEKDAYS } from '../model.js';
 import { Empty, Icon } from '../components/ui.jsx';
 import WorkoutPreview from '../components/WorkoutPreview.jsx';
 import { planStats, useStartWorkout } from './Today.jsx';
@@ -25,7 +25,7 @@ export default function CalendarPage() {
     d.setMonth(d.getMonth() + n);
     setMonth(toISO(d).slice(0, 7));
   };
-  const wById = (id) => plan.workouts.find((w) => w.id === id);
+  const wById = (id) => workoutAny(data, plan, id);
   const st = planStats(plan, sched, data.sessions, today);
   const entries = sched.get(sel) || [];
 
@@ -98,7 +98,7 @@ export default function CalendarPage() {
                 <div className="wcard-h">
                   <div className="wdot">{w.name.replace(/\D/g, '').slice(0, 2) || w.name[0]}</div>
                   <div style={{ flex: 1 }}>
-                    <h2>{w.name}</h2>
+                    <h2>{w.name}{e.standalone && <span className="mut"> · avulso</span>}</h2>
                     <div className="sub">
                       {e.status === 'done' ? `✓ Concluído · ${sessionVolume(session).toLocaleString('pt-BR')} kg` : e.status === 'missed' ? '✕ Não realizado' : e.status === 'partial' ? 'Em andamento' : 'Previsto'}
                     </div>

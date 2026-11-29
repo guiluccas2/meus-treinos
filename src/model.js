@@ -40,6 +40,30 @@ export const UNITS = [
   { id: 'm', label: 'metros', short: 'm' }
 ];
 
+// Formatos de treino (avulsos ou de planilha)
+export const FORMATS = [
+  { id: '', name: 'Tradicional', short: '', desc: 'Séries e repetições com descanso.' },
+  { id: 'amrap', name: 'AMRAP', short: 'AMRAP', desc: 'Máximo de voltas/repetições no tempo.' },
+  { id: 'emom', name: 'EMOM', short: 'EMOM', desc: 'A cada minuto (ou intervalo), um bloco de trabalho.' },
+  { id: 'fortime', name: 'For Time', short: 'FOR TIME', desc: 'Completar tudo o mais rápido possível.' },
+  { id: 'rft', name: 'RFT', short: 'RFT', desc: 'Rounds for time: N voltas no menor tempo.' },
+  { id: 'tabata', name: 'Tabata', short: 'TABATA', desc: '20s de esforço / 10s de pausa × 8.' },
+  { id: 'intervalado', name: 'Intervalado', short: 'INTERVALADO', desc: 'Esforço e pausa alternados, tempos livres.' }
+];
+export const formatOf = (w) => FORMATS.find((f) => f.id === (w?.format?.type || '')) || FORMATS[0];
+export function formatLabel(w) {
+  const f = w?.format;
+  if (!f?.type) return '';
+  const short = formatOf(w).short;
+  if (f.type === 'amrap') return `${short} ${f.cap || 10}'`;
+  if (f.type === 'emom') return `${short} ${f.cap || 10}'${f.interval && Number(f.interval) !== 60 ? ` (a cada ${f.interval}s)` : ''}`;
+  if (f.type === 'fortime') return f.cap ? `${short} · cap ${f.cap}'` : short;
+  if (f.type === 'rft') return `${f.rounds || 3} RFT${f.cap ? ` · cap ${f.cap}'` : ''}`;
+  if (f.type === 'tabata') return `${short} ${f.rounds || 8}×${f.work || 20}/${f.rest || 10}`;
+  if (f.type === 'intervalado') return `${f.rounds || 5}× ${f.work || 40}s/${f.rest || 20}s`;
+  return short;
+}
+
 export const WEEKDAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 export const WEEKDAYS_LONG = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 export const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -48,11 +72,12 @@ export function emptyData() {
   return {
     version: 1,
     updatedAt: new Date().toISOString(),
-    settings: { theme: 'lima', mode: 'dark', defaultRest: 60, sound: true },
+    settings: { theme: 'lima', mode: 'dark', defaultRest: 60, sound: true, vibrate: true, countdown: true, notify: false, autoAdvance: true },
     types: DEFAULT_TYPES.map((t) => ({ ...t })),
     methods: DEFAULT_METHODS.map((m) => ({ ...m })),
     exercises: [],
     plans: [],
+    workouts: [], // treinos avulsos (sem período)
     sessions: [],
     activePlanId: null
   };
@@ -108,6 +133,16 @@ export function blockLabel(i) {
   return s;
 }
 
+// Reps alvo de uma série. "21/15/9" = uma meta por série; "8-10" = faixa (usa o primeiro número)
+export function targetReps(it, si = 0) {
+  const r = String(it?.reps || '').trim();
+  if (r.includes('/')) {
+    const p = r.split('/').map((x) => x.trim());
+    return p[si] ?? p[p.length - 1];
+  }
+  return r.split(/[-–]/)[0].trim();
+}
+
 export function prescription(item) {
   const u = UNITS.find((x) => x.id === item.unit) || UNITS[0];
   const reps = item.reps ? `${item.reps}${u.short}` : '';
@@ -146,11 +181,13 @@ export function getActivePlan(data, today = todayISO()) {
 // status: done | partial | missed | planned | today
 export function buildSchedule(plan, sessions, today = todayISO()) {
   const map = new Map();
-  if (!plan || !plan.start || !plan.end) return map;
   const push = (iso, e) => {
     if (!map.has(iso)) map.set(iso, []);
     map.get(iso).push(e);
   };
+  // treinos avulsos feitos aparecem como extras
+  for (const s of sessions) if (!s.planId && s.date) push(s.date, { workoutId: s.workoutId, status: s.status === 'done' ? 'done' : 'partial', sessionId: s.id, extra: true, standalone: true });
+  if (!plan || !plan.start || !plan.end) return map;
   const ps = sessions
     .filter((s) => s.planId === plan.id)
     .sort((a, b) => (a.date + (a.startedAt || '')).localeCompare(b.date + (b.startedAt || '')));
@@ -271,6 +308,54 @@ export function sessionVolume(s) {
   return Math.round(v);
 }
 
+// Encontra o treino de uma sessão (planilha ou avulso)
+export function findWorkout(data, s) {
+  if (s.planId) {
+    const plan = data.plans.find((p) => p.id === s.planId);
+    return { plan, workout: plan?.workouts.find((w) => w.id === s.workoutId) };
+  }
+  return { plan: null, workout: (data.workouts || []).find((w) => w.id === s.workoutId) };
+}
+export const workoutAny = (data, plan, id) => plan?.workouts.find((w) => w.id === id) || (data.workouts || []).find((w) => w.id === id);
+
+export const fmtTime = (sec) => {
+  if (sec == null || sec === '' || isNaN(sec)) return '';
+  sec = Math.max(0, Math.round(sec));
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  return (h ? h + ':' + pad(m) : m) + ':' + pad(s);
+};
+export const parseTime = (v) => {
+  const p = String(v || '').trim().split(':').map(Number);
+  if (p.some(isNaN) || !p.length || String(v).trim() === '') return null;
+  return p.reduce((a, x) => a * 60 + x, 0);
+};
+
+export function scoreLabel(w, s) {
+  const sc = s?.score;
+  if (!sc) return '';
+  const t = w?.format?.type;
+  if ((t === 'fortime' || t === 'rft') && sc.time != null) return fmtTime(sc.time) + (sc.text ? ` · ${sc.text}` : '');
+  if (t === 'amrap' && (sc.rounds || sc.reps)) return `${sc.rounds || 0} voltas${sc.reps ? ` + ${sc.reps} reps` : ''}`;
+  return sc.text || '';
+}
+// Melhor resultado: menor tempo (for time/RFT) ou mais voltas+reps (AMRAP)
+export function bestSession(w, sessions) {
+  const t = w?.format?.type;
+  const ss = sessions.filter((s) => s.workoutId === w.id && s.status === 'done' && s.score);
+  if (t === 'fortime' || t === 'rft') return ss.filter((s) => s.score.time != null).sort((a, b) => a.score.time - b.score.time)[0];
+  if (t === 'amrap') return ss.sort((a, b) => (b.score.rounds || 0) * 1000 + (b.score.reps || 0) - ((a.score.rounds || 0) * 1000 + (a.score.reps || 0)))[0];
+  return null;
+}
+
+// Tempo ativo do treino em segundos (desconta pausas)
+export function activeSeconds(s, now = Date.now()) {
+  if (!s?.startedAt) return 0;
+  if (s.finishedAt && s.duration != null) return s.duration;
+  const end = s.finishedAt ? new Date(s.finishedAt).getTime() : now;
+  const paused = (s.pausedMs || 0) + (s.pausedAt && !s.finishedAt ? now - s.pausedAt : 0);
+  return Math.max(0, (end - new Date(s.startedAt).getTime() - paused) / 1000);
+}
+
 export function newSession(plan, workout, date) {
   const log = {};
   for (const b of workout.blocks)
@@ -283,10 +368,13 @@ export function newSession(plan, workout, date) {
     }
   return {
     id: uid(),
-    planId: plan.id,
+    planId: plan ? plan.id : null,
     workoutId: workout.id,
     date,
-    startedAt: new Date().toISOString(),
+    createdAt: new Date().toISOString(),
+    startedAt: null, // o relógio só começa ao tocar em "Iniciar"
+    pausedMs: 0,
+    pausedAt: null,
     finishedAt: null,
     status: 'in_progress',
     notes: '',

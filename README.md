@@ -9,7 +9,9 @@ Funciona no computador e no celular (instalável na tela inicial), inclusive off
 - **Importar planilha do Word (.docx)** — uma linha por exercício: `E. Força MMII – Step-up alto carregado – 4x6-8`. Exercícios com a mesma letra formam um bloco (2 = biset, 3 = triset, 4+ = circuito). Títulos como `Treino 1 – FORÇA` iniciam um novo treino. Datas são lidas do nome do arquivo (`… 12.10 a 29.11`).
 - **Planilhas** com data de início e fim, em **dias fixos** da semana ou em **rodízio** (A→B→C; faltar não pula treino).
 - **Editor** de treinos, blocos e exercícios: séries, reps/tempo/distância, carga, cadência, RIR/RPE, descanso e observações; juntar/separar blocos, reordenar, duplicar treinos e planilhas.
-- **Execução do treino**: carga e repetições por série, valores da última vez, cronômetro de descanso com som e vibração, anotações.
+- **Treinos avulsos** (aba *Treinos → Avulsos*): sem data de início/fim, para fazer quando quiser. Formatos AMRAP, EMOM, For Time, RFT, Tabata e Intervalado, com modelos prontos de benchmarks (Fran, Grace, Helen, Cindy, Murph, DT…) e registro do melhor resultado.
+- **Execução do treino**: o cronômetro só começa ao tocar em *Iniciar treino* (com pausa). A tela mostra um resumo; ao tocar num exercício abre a tela de execução com vídeo/animação, séries, reps, carga, descanso e método. Em biset/triset/circuito, concluir a série leva ao próximo exercício da volta e, no fim da volta, volta ao primeiro. O peso digitado na 1ª série é usado nas seguintes.
+- **Temporizadores**: descanso automático e relógio de WOD (AMRAP, EMOM, Tabata…) com contagem 3-2-1, som, vibração, notificação com o app em segundo plano e tela sempre ligada durante o treino.
 - **Calendário** mensal com treinos previstos, feitos e não realizados.
 - **Biblioteca de exercícios** com tipos editáveis e mídia:
   - **Animação padronizada por IA**: a partir de um vídeo seu (ou um trecho baixado do YouTube), o app detecta a pose quadro a quadro (MediaPipe, no próprio aparelho) e gera um boneco animado no estilo do app.

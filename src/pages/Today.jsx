@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useData } from '../store.jsx';
 import {
-  addDays, buildSchedule, daysBetween, fmtDate, getActivePlan, newSession, nextRotationWorkout, sessionVolume,
-  startOfWeek, todayISO, weekday, workoutStats, WEEKDAYS, parseISO
+  addDays, buildSchedule, daysBetween, findWorkout, fmtDate, formatLabel, getActivePlan, newSession, nextRotationWorkout, sessionVolume,
+  startOfWeek, todayISO, weekday, workoutAny, workoutStats, WEEKDAYS, parseISO
 } from '../model.js';
 import { Empty, Icon, go } from '../components/ui.jsx';
 import WorkoutPreview from '../components/WorkoutPreview.jsx';
@@ -57,18 +57,44 @@ export default function Today() {
   const [sel, setSel] = useState(today);
   const start = useStartWorkout();
   const sched = useMemo(() => (plan ? buildSchedule(plan, data.sessions, today) : new Map()), [plan, data.sessions, today]);
-  const inProgress = data.sessions.filter((s) => s.status === 'in_progress').sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
+  const inProgress = data.sessions
+    .filter((s) => s.status === 'in_progress')
+    .sort((a, b) => (b.startedAt || b.createdAt || '').localeCompare(a.startedAt || a.createdAt || ''))[0];
+  const avulsos = data.workouts || [];
+  const banner = inProgress && (
+    <button className="banner" onClick={() => go('#/treino/' + inProgress.id)}>
+      <Icon name="timer" /> <span>{inProgress.startedAt ? 'Treino em andamento' : 'Treino aberto (não iniciado)'}: <b>{findWorkout(data, inProgress).workout?.name || 'treino'}</b></span>
+      <span className="btn sm">Continuar</span>
+    </button>
+  );
+  const avulsoButtons = avulsos.length > 0 && (
+    <div className="row gap8 wrap" style={{ marginTop: 10 }}>
+      {avulsos.map((w) => (
+        <button key={w.id} className="btn ghost" onClick={() => start(null, w, sel <= today ? sel : today)}>
+          <i className="cdot" style={{ background: w.color }} /> {w.name}{formatLabel(w) ? <small className="mut"> · {formatLabel(w)}</small> : null}
+        </button>
+      ))}
+    </div>
+  );
 
   if (!plan)
     return (
       <div className="page">
+        {banner}
         <Empty title="Bem-vindo ao Meus Treinos">
-          <p>Comece importando sua planilha do Word ou criando uma do zero.</p>
+          <p>Importe sua planilha do Word, crie uma do zero ou monte treinos avulsos (AMRAP, EMOM, benchmarks…).</p>
           <div className="row gap8 center wrap">
             <a className="btn" href="#/planilhas/importar"><Icon name="upload" size={18} /> Importar do Word</a>
             <a className="btn ghost" href="#/planilhas/nova"><Icon name="plus" size={18} /> Criar planilha</a>
+            <a className="btn ghost" href="#/treinos/avulsos"><Icon name="fire" size={18} /> Treinos avulsos</a>
           </div>
         </Empty>
+        {avulsos.length > 0 && (
+          <div className="card">
+            <h2>Fazer um treino avulso hoje</h2>
+            {avulsoButtons}
+          </div>
+        )}
       </div>
     );
 
@@ -76,8 +102,8 @@ export default function Today() {
   const ws = startOfWeek(sel);
   const week = Array.from({ length: 7 }, (_, i) => addDays(ws, i));
   const entries = sched.get(sel) || [];
-  const wById = (id) => plan.workouts.find((w) => w.id === id);
-  const todayEntry = (sched.get(today) || []).find((e) => e.workoutId && e.status !== 'done');
+  const wById = (id) => workoutAny(data, plan, id);
+  const todayEntry = (sched.get(today) || []).find((e) => e.workoutId && !e.standalone && e.status !== 'done');
   const headline = todayEntry ? wById(todayEntry.workoutId) : null;
   const rotationNext = plan.mode === 'rotation' ? wById(nextRotationWorkout(plan, data.sessions)) : null;
   const nextUp = (() => {
@@ -108,12 +134,7 @@ export default function Today() {
         </div>
       </div>
 
-      {inProgress && (
-        <button className="banner" onClick={() => go('#/treino/' + inProgress.id)}>
-          <Icon name="timer" /> <span>Treino em andamento: <b>{plan.workouts.find((w) => w.id === inProgress.workoutId)?.name || 'treino'}</b></span>
-          <span className="btn sm">Continuar</span>
-        </button>
-      )}
+      {banner}
 
       <div className="kpis">
         <div className="card kpi">
@@ -197,7 +218,7 @@ export default function Today() {
               <div className="wcard-h">
                 <div className="wdot">{w.name.replace(/\D/g, '').slice(0, 2) || w.name[0]}</div>
                 <div style={{ flex: 1 }}>
-                  <h2>{w.name}{w.subtitle ? <span className="mut"> — {w.subtitle}</span> : null}</h2>
+                  <h2>{w.name}{w.subtitle ? <span className="mut"> — {w.subtitle}</span> : null}{e.standalone && <span className="mut"> · avulso</span>}</h2>
                   <div className="row gap6 wrap">
                     <span className="tag neutral">{s.ex} exercícios</span>
                     <span className="tag neutral">{s.sets} séries</span>
@@ -209,7 +230,7 @@ export default function Today() {
                 </div>
                 {session ? (
                   <a className="btn ghost" href={'#/treino/' + session.id}>{session.status === 'done' ? 'Ver registro' : 'Continuar'}</a>
-                ) : sel <= today ? (
+                ) : e.standalone ? null : sel <= today ? (
                   <button className="btn" onClick={() => start(plan, w, sel)}><Icon name="play" size={16} fill="currentColor" stroke={0} /> {sel === today ? 'Iniciar' : 'Registrar'}</button>
                 ) : (
                   <button className="btn ghost" onClick={() => start(plan, w, today)}>Fazer hoje</button>
@@ -224,13 +245,16 @@ export default function Today() {
         })}
         <details className="card other">
           <summary>Fazer outro treino {sel === today ? 'hoje' : `em ${fmtDate(sel)}`}</summary>
-          <div className="row gap8 wrap" style={{ marginTop: 10 }}>
+          <div className="kl" style={{ marginTop: 10 }}>{plan.name}</div>
+          <div className="row gap8 wrap" style={{ marginTop: 6 }}>
             {plan.workouts.map((w) => (
               <button key={w.id} className="btn ghost" onClick={() => start(plan, w, sel <= today ? sel : today)}>
                 <i className="cdot" style={{ background: w.color }} /> {w.name}
               </button>
             ))}
           </div>
+          <div className="kl" style={{ marginTop: 14 }}>Treinos avulsos</div>
+          {avulsoButtons || <p className="sub">Nenhum ainda — <a className="ac-tx" href="#/treinos/avulsos">crie um ou use um benchmark</a>.</p>}
         </details>
       </div>
     </div>

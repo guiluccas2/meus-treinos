@@ -184,21 +184,21 @@ export default function Plans() {
     go('#/planilha/' + p.id);
   };
 
-  if (route.id === 'nova') {
+  const action = route.page === 'planilhas' ? route.id : route.sub;
+  if (action === 'nova') {
     setTimeout(createBlank, 0);
     return null;
   }
 
   const sorted = [...data.plans].sort((a, b) => (b.start || '').localeCompare(a.start || ''));
   return (
-    <div className="page">
+    <>
       <div className="ph">
         <div>
-          <h1>Planilhas</h1>
-          <div className="sub">Cada planilha tem período, treinos e dias da semana</div>
+          <div className="sub">Planilhas têm período (início e fim), treinos e dias da semana</div>
         </div>
         <div className="row gap8 wrap">
-          <a className="btn ghost" href="#/planilhas/importar"><Icon name="upload" size={18} /> Importar do Word</a>
+          <a className="btn ghost" href="#/treinos/planilhas/importar"><Icon name="upload" size={18} /> Importar do Word</a>
           <button className="btn" onClick={createBlank}><Icon name="plus" size={18} /> Nova planilha</button>
         </div>
       </div>
@@ -243,7 +243,7 @@ export default function Plans() {
           );
         })}
       </div>
-      {route.id === 'importar' && <ImportModal onClose={() => go('#/planilhas')} />}
-    </div>
+      {action === 'importar' && <ImportModal onClose={() => go('#/treinos/planilhas')} />}
+    </>
   );
 }
