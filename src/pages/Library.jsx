@@ -10,7 +10,7 @@ export function usageOf(data, exId) {
   return out;
 }
 
-export default function Library() {
+export default function Library({ embedded }) {
   const { data, update } = useData();
   const [q, setQ] = useState('');
   const [type, setType] = useState('');
@@ -24,13 +24,13 @@ export default function Library() {
   const create = () => {
     const ex = { id: uid(), name: q.trim() || 'Novo exercício', typeIds: type ? [type] : [], region: '', notes: '', media: {} };
     update((d) => d.exercises.push(ex));
-    go('#/exercicio/' + ex.id);
+    go('#/exercicio/' + ex.id + '/editar');
   };
   return (
-    <div className="page">
+    <div className={embedded ? 'stack' : 'page'}>
       <div className="ph">
         <div>
-          <h1>Exercícios</h1>
+          {!embedded && <h1>Exercícios</h1>}
           <div className="sub">{data.exercises.length} exercícios · {withMedia} com vídeo ou animação</div>
         </div>
         <button className="btn" onClick={create}><Icon name="plus" size={18} /> Novo exercício</button>

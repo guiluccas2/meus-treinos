@@ -6,6 +6,13 @@ Funciona no computador e no celular (instalável na tela inicial), inclusive off
 
 ## Funcionalidades
 
+- **Navegação**: Hoje · Treinos (planilhas, avulsos, exercícios) · Histórico · Evolução · Mais.
+- **Hoje**: treino do dia da planilha ativa com botão *Iniciar*, semana com marcações, atalhos para treino avulso, corrida, bike e natação, e resumo da semana (sessões, tempo, carga e km).
+- **Treino em andamento** numa tela só: feito / em andamento / falta, coluna "anterior" em cada série, campos já sugeridos com a carga da última vez (basta tocar em ✓). Biset em tabela por volta (A1/A2 lado a lado, sem descanso entre eles), triset com bolinhas por volta e circuito por estações. Descanso automático com barra e modo tela cheia.
+- **Resumo pós-treino**: duração, volume comparado com a última vez, recordes (1RM estimado) e esforço percebido (RPE).
+- **Atividades** (corrida, bike, natação, trilha, caminhada, outras): duração, distância, pace/velocidade, FC, elevação, potência, RPE e importação de arquivo GPX.
+- **Carga de treino** (minutos × RPE) somando todas as modalidades, com relação aguda:crônica e recordes automáticos.
+
 - **Importar planilha do Word (.docx)** — uma linha por exercício: `E. Força MMII – Step-up alto carregado – 4x6-8`. Exercícios com a mesma letra formam um bloco (2 = biset, 3 = triset, 4+ = circuito). Títulos como `Treino 1 – FORÇA` iniciam um novo treino. Datas são lidas do nome do arquivo (`… 12.10 a 29.11`).
 - **Planilhas** com data de início e fim, em **dias fixos** da semana ou em **rodízio** (A→B→C; faltar não pula treino).
 - **Editor** de treinos, blocos e exercícios: séries, reps/tempo/distância, carga, cadência, RIR/RPE, descanso e observações; juntar/separar blocos, reordenar, duplicar treinos e planilhas.

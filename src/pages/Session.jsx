@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { useData } from '../store.jsx';
 import {
-  activeSeconds, findWorkout, fmtDate, fmtTime, formatLabel, lastLogFor, parseTime, prescription, scoreLabel, sessionVolume, targetReps
+  activeSeconds, daysBetween, DEFAULT_RPE, exerciseHistory, findWorkout, fmtDate, fmtTime, formatLabel, lastLogFor, parseTime, prescription,
+  previousSession, scoreLabel, sessionLoad, sessionMinutes, sessionRecords, sessionVolume, targetReps, toNum
 } from '../model.js';
 import { alarm, beep, keepAwake, notify, requestNotify, unlockAudio, vibrate } from '../alerts.js';
-import { Empty, ExerciseMedia, Icon, MethodBadge, TypeTags, hasMedia, useHashRoute } from '../components/ui.jsx';
+import { Empty, ExerciseModal, Icon, MethodBadge, go, useHashRoute } from '../components/ui.jsx';
 
 export function parseRest(v, fallback = 60) {
   if (v == null || v === '') return fallback;
@@ -24,65 +25,6 @@ const replaceHash = (h) => {
   history.replaceState(null, '', h);
   window.dispatchEvent(new HashChangeEvent('hashchange'));
 };
-
-// ---------- temporizador de descanso ----------
-function useRest(sessionId) {
-  const key = 'mt:rest:' + sessionId;
-  const [rest, setRestS] = useState(() => {
-    try {
-      const r = JSON.parse(sessionStorage.getItem(key));
-      return r && r.end > Date.now() - 5000 ? r : null;
-    } catch {
-      return null;
-    }
-  });
-  const setRest = (r) => {
-    setRestS(r);
-    try {
-      r ? sessionStorage.setItem(key, JSON.stringify(r)) : sessionStorage.removeItem(key);
-    } catch {}
-  };
-  return [rest, setRest];
-}
-
-function RestTimer({ rest, setRest, countdown, inExec }) {
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    if (!rest) return;
-    const iv = setInterval(() => setNow(Date.now()), 200);
-    // avisos exatos: 3-2-1 e fim (setTimeout é mais fiel em segundo plano que o intervalo da tela)
-    const ts = [];
-    const left = rest.end - Date.now();
-    if (countdown) for (const k of [3, 2, 1]) if (left > k * 1000) ts.push(setTimeout(() => { beep('tick'); vibrate(80); }, left - k * 1000));
-    if (left > 0) ts.push(setTimeout(() => alarm('Descanso concluído', rest.label || 'Hora da próxima série!'), left));
-    // fecha sozinho alguns segundos depois de terminar
-    ts.push(setTimeout(() => setRest(null), Math.max(0, left) + 6000));
-    return () => {
-      clearInterval(iv);
-      ts.forEach(clearTimeout);
-    };
-  }, [rest?.end]);
-  if (!rest) return null;
-  const left = (rest.end - now) / 1000;
-  const pct = Math.max(0, Math.min(100, (left / rest.total) * 100));
-  return (
-    <div className={'restbar' + (left <= 0 ? ' done' : '') + (inExec ? ' up' : '')}>
-      <div className="restbar-fill" style={{ width: pct + '%' }} />
-      <div className="restbar-in">
-        <div style={{ minWidth: 0 }}>
-          <div className="kl">{left > 0 ? 'Descanso' : 'Descanso concluído'}</div>
-          <div className="kv">{left > 0 ? fmtTime(Math.ceil(left)) : 'Bora!'}</div>
-          {rest.label && <div className="sub ellipsis">{rest.label}</div>}
-        </div>
-        <div className="row gap6">
-          {left > 0 && <button className="btn ghost sm" onClick={() => setRest({ ...rest, end: rest.end - 15000 })}>−15s</button>}
-          {left > 0 && <button className="btn ghost sm" onClick={() => setRest({ ...rest, end: rest.end + 15000, total: rest.total + 15 })}>+15s</button>}
-          <button className="btn sm" onClick={() => setRest(null)}>{left > 0 ? 'Pular' : 'Fechar'}</button>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 // ---------- relógio de WOD (AMRAP, EMOM, For Time, RFT, Tabata, Intervalado) ----------
 function wodState(workout, s, now) {
@@ -212,144 +154,143 @@ function WodPanel({ st, workout, s, mut, data, compact }) {
   );
 }
 
-// ---------- tela de execução de um exercício ----------
-function ExerciseScreen({ s, workout, cur, setCur, onComplete, mut, logOf, data, rest, setRest, wod, elapsed, started }) {
-  const b = workout.blocks[cur.bi];
-  const it = b?.items[cur.ii];
-  const scroller = useRef(null);
-  useEffect(() => {
-    scroller.current?.scrollTo(0, 0);
-  }, [cur.bi, cur.ii]);
-  if (!it) return null;
-  const ex = data.exercises.find((e) => e.id === it.exerciseId);
-  const m = data.methods.find((x) => x.id === b.methodId);
-  const grouped = b.items.length > 1;
-  const log = logOf(it);
-  const sets = log.sets;
-  const doneN = sets.filter((x) => x.done).length;
-  const curSet = sets.findIndex((x) => !x.done);
-  const prev = lastLogFor(data, it.exerciseId, s.id);
-  const unitLbl = it.unit === 's' ? 'SEG' : it.unit === 'm' ? 'METROS' : 'REPS';
-  const restSec = parseRest(it.rest || b.rest, data.settings.defaultRest);
-  const flat = workout.blocks.flatMap((bb, bi) => bb.items.map((_, ii) => ({ bi, ii })));
-  const pos = flat.findIndex((x) => x.bi === cur.bi && x.ii === cur.ii);
-  const rounds = Math.max(...b.items.map((x) => logOf(x).sets.length));
-  const round = grouped ? Math.min(rounds, Math.min(...b.items.map((x) => logOf(x).sets.filter((y) => y.done).length)) + 1) : null;
-  const timed = TIMED.includes(workout.format?.type);
-  const firstKg = sets.find((x) => x.kg !== '')?.kg;
-  const phKg = (si) => firstKg || prev?.sets[si]?.kg || prev?.sets[prev.sets.length - 1]?.kg || (String(it.load).match(/[\d.,]+/) || [''])[0];
-  const phReps = (si) => targetReps(it, si) || prev?.sets[si]?.reps || '';
-  // o peso digitado numa série vale para as próximas ainda não feitas
-  const setKg = (si, v) => mut((ss) => {
-    const l = logOf(it, ss);
-    const old = l.sets[si].kg;
-    l.sets[si].kg = v;
-    for (let j = si + 1; j < l.sets.length; j++) if (!l.sets[j].done && (l.sets[j].kg === '' || l.sets[j].kg === old)) l.sets[j].kg = v;
+// ---------- descanso / transição ----------
+function useRest(sessionId) {
+  const key = 'mt:rest:' + sessionId;
+  const [rest, setRestS] = useState(() => {
+    try {
+      const r = JSON.parse(sessionStorage.getItem(key));
+      if (!r) return null;
+      if (r.kind === 'go') return Date.now() - r.since < 90000 ? r : null;
+      return r.end > Date.now() - 5000 ? r : null;
+    } catch {
+      return null;
+    }
   });
-  const setReps = (si, v) => mut((ss) => (logOf(it, ss).sets[si].reps = v));
-  const allDone = curSet === -1;
-  const info = [
-    ['Séries', it.sets || sets.length],
-    [it.unit === 's' ? 'Tempo' : it.unit === 'm' ? 'Distância' : 'Reps', it.reps ? `${it.reps}${it.unit === 's' ? 's' : it.unit === 'm' ? 'm' : ''}` : '—'],
-    it.load && ['Carga', it.load],
-    it.cadence && ['Cadência', it.cadence],
-    it.rir && ['RIR/RPE', it.rir],
-    !timed && !workout.format?.type && [grouped ? 'Descanso (fim da volta)' : 'Descanso', `${parseRest(b.rest || b.items[b.items.length - 1].rest, data.settings.defaultRest)}s`]
-  ].filter(Boolean);
+  const setRest = (r) => {
+    setRestS(r);
+    try {
+      r ? sessionStorage.setItem(key, JSON.stringify(r)) : sessionStorage.removeItem(key);
+    } catch {}
+  };
+  return [rest, setRest];
+}
 
-  let mainLabel;
-  if (timed) mainLabel = 'Feito — próximo';
-  else if (!allDone) mainLabel = `Concluir série ${curSet + 1} de ${sets.length}`;
-  else if (pos < flat.length - 1) mainLabel = 'Próximo exercício';
-  else mainLabel = 'Voltar ao resumo';
+const restTxt = (sec) => (sec >= 60 && sec % 60 === 0 ? `${sec / 60} min` : sec > 60 ? fmtTime(sec) : `${sec}s`);
+const nextLine = (n) => (n ? `${n.label ? n.label + ' · ' : ''}${n.name} · ${n.kg ? n.kg + ' kg × ' : ''}${n.reps || '–'}${n.unit === 's' ? 's' : n.unit === 'm' ? 'm' : ''}` : '');
+
+function RestBar({ rest, setRest, countdown, onExpand, full }) {
+  const [now, setNow] = useState(Date.now());
+  const timed = rest && rest.kind !== 'go';
+  useEffect(() => {
+    if (!rest) return;
+    const iv = setInterval(() => setNow(Date.now()), 200);
+    const ts = [];
+    if (timed) {
+      const left = rest.end - Date.now();
+      if (countdown) for (const k of [3, 2, 1]) if (left > k * 1000) ts.push(setTimeout(() => { beep('tick'); vibrate(80); }, left - k * 1000));
+      if (left > 0) ts.push(setTimeout(() => alarm('Descanso concluído', rest.next ? 'Próximo: ' + nextLine(rest.next) : 'Hora da próxima série!'), left));
+      ts.push(setTimeout(() => setRest(null), Math.max(0, left) + 8000));
+    } else ts.push(setTimeout(() => setRest(null), Math.max(0, 90000 - (Date.now() - rest.since))));
+    return () => {
+      clearInterval(iv);
+      ts.forEach(clearTimeout);
+    };
+  }, [rest?.end, rest?.since]);
+  if (!rest) return null;
+
+  if (!timed)
+    return (
+      <div className="rbar go" onClick={() => setRest(null)}>
+        <div className="grow" style={{ minWidth: 0 }}>
+          <div className="rk">SEM DESCANSO · VÁ PARA {rest.next?.label || 'O PRÓXIMO'}</div>
+          <div className="rn ellipsis">{rest.next?.name}</div>
+          <div className="sub">{rest.next ? `${rest.next.kg ? rest.next.kg + ' kg × ' : ''}${rest.next.reps || '–'} · volta ${rest.next.si + 1}` : ''}</div>
+        </div>
+        <div className="rt"><span>transição</span><b>{fmtTime((now - rest.since) / 1000)}</b></div>
+      </div>
+    );
+
+  const left = (rest.end - now) / 1000;
+  const pct = Math.max(0, Math.min(100, (left / rest.total) * 100));
+  const adj = (d) => setRest({ ...rest, end: rest.end + d * 1000, total: Math.max(1, rest.total + (d > 0 ? d : 0)) });
+
+  if (full)
+    return (
+      <div className="restfull">
+        <div className="row between">
+          <button className="icon-btn" onClick={() => onExpand(false)} aria-label="Minimizar"><Icon name="chevdown" size={26} /></button>
+          <span className="sub">{rest.round ? `Volta ${rest.round} concluída` : ''}</span>
+          <span style={{ width: 38 }} />
+        </div>
+        <div className="rf-k">{left > 0 ? (rest.round ? 'DESCANSO ENTRE VOLTAS' : 'DESCANSO') : 'BORA!'}</div>
+        <div className="ring" style={{ '--p': pct }}>
+          <div>
+            <b>{left > 0 ? fmtTime(Math.ceil(left)) : '0:00'}</b>
+            <span className="sub">de {fmtTime(rest.total)}</span>
+          </div>
+        </div>
+        <div className="row gap8 center">
+          <button className="btn ghost" onClick={() => adj(-15)}>−15s</button>
+          <button className="btn ghost" onClick={() => adj(15)}>+15s</button>
+          <button className="btn ghost" onClick={() => adj(30)}>+30s</button>
+        </div>
+        {rest.next && (
+          <div className="card rf-next">
+            <div className="kl">Próxima</div>
+            <div className="row gap8" style={{ marginTop: 4 }}>
+              <div className="grow" style={{ minWidth: 0 }}>
+                <b style={{ fontSize: 18 }}>{rest.next.label ? rest.next.label + ' · ' : ''}{rest.next.name}</b>
+                <div className="sub">{rest.next.round ? `Volta ${rest.next.si + 1} de ${rest.next.of}` : `Série ${rest.next.si + 1} de ${rest.next.of}`}</div>
+              </div>
+              <div style={{ textAlign: 'right' }}>
+                {rest.next.kg && <b style={{ fontSize: 22 }}>{rest.next.kg} kg</b>}
+                <div className="sub">× {rest.next.reps || '–'}{rest.next.unit === 's' ? 's' : rest.next.unit === 'm' ? 'm' : ' reps'}</div>
+              </div>
+            </div>
+          </div>
+        )}
+        {rest.after && <div className="card row gap8" style={{ padding: '10px 14px' }}><span className="sub">Depois</span><span className="grow" /><b className="ellipsis" style={{ fontSize: 14 }}>{rest.after}</b></div>}
+        <div className="sub" style={{ textAlign: 'center' }}>🔔 Som e vibração no 3-2-1{countdown ? '' : ' (contagem desligada em Ajustes)'}</div>
+        <button className="btn lg block" onClick={() => setRest(null)} style={{ marginTop: 'auto' }}>Começar série agora</button>
+      </div>
+    );
 
   return (
-    <div className="exec" ref={scroller}>
-      <div className="exec-top">
-        <button className="icon-btn" onClick={() => setCur(null)} aria-label="Voltar ao resumo"><Icon name="back" /></button>
-        <div style={{ flex: 1, minWidth: 0, textAlign: 'center' }}>
-          <div className="sub">Bloco {b.label}{grouped ? ` · ${m?.name || ''} ${cur.ii + 1}/${b.items.length}` : ''} · {pos + 1} de {flat.length}</div>
-          {grouped && <b className="ellipsis" style={{ display: 'block' }}>Volta {round} de {rounds}</b>}
-        </div>
-        <div className="sess-clock sm"><Icon name="timer" size={14} /> {started ? fmtTime(elapsed) : '0:00'}</div>
-      </div>
-      {wod}
-      {grouped && (
-        <div className="gstrip" style={{ '--g': m?.color }}>
-          {b.items.map((x, ii) => {
-            const l = logOf(x);
-            const d = l.sets.filter((y) => y.done).length;
-            const exx = data.exercises.find((e) => e.id === x.exerciseId);
-            return (
-              <button key={x.id} className={(ii === cur.ii ? 'on ' : '') + (d >= l.sets.length ? 'ok' : '')} onClick={() => setCur({ bi: cur.bi, ii }, true)}>
-                <span className="ellipsis">{ii + 1}. {exx?.name}</span>
-                <small>{d}/{l.sets.length}</small>
-              </button>
-            );
-          })}
-        </div>
-      )}
-      <ExerciseMedia key={ex?.id} exercise={ex} height={220} />
-      <div className="exec-h">
-        <h2 style={{ margin: 0 }}>{ex?.name || '—'}</h2>
-        <MethodBadge id={b.methodId} />
-      </div>
-      <div className="row wrap gap6"><TypeTags ids={ex?.typeIds} small /></div>
-      <div className="infog">
-        {info.map(([k, v]) => <div key={k}><span>{k}</span><b>{v}</b></div>)}
-      </div>
-      {it.notes && <div className="note">{it.notes}</div>}
-      {ex?.notes && (
-        <details className="tips">
-          <summary>Dicas de execução</summary>
-          <p className="cues">{ex.notes}</p>
-        </details>
-      )}
-      {prev && <div className="sub">Última vez ({fmtDate(prev.session.date)}): {prev.sets.filter((x) => x.done).map((x) => `${x.kg || '–'}×${x.reps || '–'}`).join(' · ')}</div>}
-
-      <div className="sets big">
-        <div className="set head"><span>SÉRIE</span><span>ANTERIOR</span><span>KG</span><span>{unitLbl}</span><span /></div>
-        {sets.map((x, si) => {
-          const p = prev?.sets[si] || prev?.sets[prev.sets.length - 1];
-          return (
-            <div key={si} className={'set' + (x.done ? ' ok' : '') + (si === curSet ? ' cur' : '')}>
-              <b>{si + 1}</b>
-              <span className="prev">{p ? `${p.kg || '–'}×${p.reps || '–'}` : '—'}</span>
-              <input inputMode="decimal" placeholder={phKg(si) || '–'} value={x.kg} onChange={(e) => setKg(si, e.target.value)} />
-              <input inputMode="decimal" placeholder={phReps(si) || '–'} value={x.reps} onChange={(e) => setReps(si, e.target.value)} />
-              <button className={'ck' + (x.done ? ' on' : '')} aria-label="Marcar série" onClick={() => (x.done ? mut((ss) => (logOf(it, ss).sets[si].done = false)) : onComplete(cur.bi, cur.ii, si))}>
-                <Icon name="check" size={18} stroke={3} />
-              </button>
-            </div>
-          );
-        })}
-        <div className="row gap6">
-          <button className="btn xs ghost" onClick={() => mut((ss) => { const l = logOf(it, ss); l.sets.push({ kg: l.sets[l.sets.length - 1]?.kg || '', reps: '', done: false }); })}>+ série</button>
-          {sets.length > 1 && <button className="btn xs ghost" onClick={() => mut((ss) => logOf(it, ss).sets.pop())}>− série</button>}
-          <span className="grow" />
-          <span className="sub">{doneN}/{sets.length} feitas{!grouped && !timed ? ` · desc. ${restSec}s` : ''}</span>
-        </div>
-      </div>
-
-      <div className="exec-nav">
-        <button className="btn ghost sm" disabled={pos <= 0} onClick={() => setCur(flat[pos - 1], true)}><Icon name="back" size={15} /> Anterior</button>
-        <button className="btn ghost sm" disabled={pos >= flat.length - 1} onClick={() => setCur(flat[pos + 1], true)}>Próximo <Icon name="next" size={15} /></button>
-      </div>
-
-      <div className="exec-bar">
-        <button
-          className={'btn lg block' + (allDone && !timed ? ' ghostish' : '')}
-          onClick={() => {
-            if (timed || !allDone) onComplete(cur.bi, cur.ii, timed ? (curSet === -1 ? null : curSet) : curSet);
-            else if (pos < flat.length - 1) setCur(flat[pos + 1], true);
-            else setCur(null);
-          }}
-        >
-          {!allDone || timed ? <Icon name="check" size={20} stroke={3} /> : null} {mainLabel}
-          {allDone && !timed && <Icon name="next" size={18} />}
+    <div className={'rbar' + (left <= 0 ? ' done' : '') + (rest.round ? ' round' : '')}>
+      <div className="row gap8">
+        <button className="grow rbar-main" onClick={() => onExpand(true)}>
+          <div className="rk">{left > 0 ? (rest.round ? 'DESCANSO · VOLTA' : 'DESCANSO') : 'DESCANSO CONCLUÍDO'}</div>
+          <div className="rv">{left > 0 ? fmtTime(Math.ceil(left)) : 'Bora!'}</div>
         </button>
+        {left > 0 && <button className="btn ghost sm" onClick={() => adj(-15)}>−15</button>}
+        {left > 0 && <button className="btn ghost sm" onClick={() => adj(15)}>+15</button>}
+        <button className="btn sm" onClick={() => setRest(null)}>{left > 0 ? 'Pular' : 'Fechar'}</button>
       </div>
-      <RestTimer rest={rest} setRest={setRest} countdown={data.settings.countdown !== false} inExec />
+      <div className="bar" style={{ margin: '8px 0 4px' }}><div style={{ width: pct + '%' }} /></div>
+      {rest.next && <div className="sub ellipsis">A seguir: {rest.next.round ? <b>volta {rest.next.si + 1}</b> : `série ${rest.next.si + 1}`} · {nextLine(rest.next)}</div>}
+    </div>
+  );
+}
+
+// ---------- tabela de séries ----------
+function SetTable({ it, log, prev, sugKg, sugReps, curSi, onKg, onReps, onToggle }) {
+  const unitLbl = it.unit === 's' ? 'seg' : it.unit === 'm' ? 'm' : 'reps';
+  return (
+    <div className="stab">
+      <span className="h">Sér</span><span className="h">Anterior</span><span className="h c">kg</span><span className="h c">{unitLbl}</span><span />
+      {log.sets.map((x, si) => {
+        const p = prev?.sets[si] || prev?.sets[prev.sets.length - 1];
+        return (
+          <Fragment key={si}>
+            <span className={'n' + (si === curSi ? ' cur' : '')}>{si + 1}</span>
+            <span className="pv">{p ? `${p.kg || '–'} × ${p.reps || '–'}` : '—'}</span>
+            <input className={'in' + (x.done ? ' ok' : '') + (si === curSi ? ' cur' : '')} inputMode="decimal" placeholder={sugKg(si) || '–'} value={x.kg} onChange={(e) => onKg(si, e.target.value)} />
+            <input className={'in' + (x.done ? ' ok' : '')} inputMode="decimal" placeholder={sugReps(si) || '–'} value={x.reps} onChange={(e) => onReps(si, e.target.value)} />
+            <button className={'ck' + (x.done ? ' on' : '')} aria-label={`Marcar série ${si + 1}`} onClick={() => onToggle(si)}><Icon name="check" size={18} stroke={3} /></button>
+          </Fragment>
+        );
+      })}
     </div>
   );
 }
@@ -360,9 +301,19 @@ export default function Session({ id }) {
   const route = useHashRoute();
   const s = data.sessions.find((x) => x.id === id);
   const [rest, setRest] = useRest(id);
+  const [restFull, setRestFull] = useState(false);
   const [toast, setToast] = useState('');
   const [now, setNow] = useState(Date.now());
-  const pushed = useRef(false);
+  const [info, setInfo] = useState(null);
+  const [noteOpen, setNoteOpen] = useState(null);
+  const fkey = 'mt:focus:' + id;
+  const [focus, setFocusS] = useState(() => {
+    try { return JSON.parse(sessionStorage.getItem(fkey)); } catch { return null; }
+  });
+  const setFocus = (f) => {
+    setFocusS(f);
+    try { f ? sessionStorage.setItem(fkey, JSON.stringify(f)) : sessionStorage.removeItem(fkey); } catch {}
+  };
   const { plan, workout } = s ? findWorkout(data, s) : {};
   const fmt = workout?.format?.type || '';
   const started = !!s?.startedAt;
@@ -380,39 +331,22 @@ export default function Session({ id }) {
   }, [running]);
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(''), 3500);
+    const t = setTimeout(() => setToast(''), 3000);
     return () => clearTimeout(t);
   }, [toast]);
+  useEffect(() => {
+    if (!rest) setRestFull(false);
+  }, [rest]);
 
   const st = s && workout ? wodState(workout, s, now) : null;
   useWodAlerts(paused || finished ? null : st, data.settings.countdown !== false);
 
   if (!s) return <div className="page"><Empty title="Treino não encontrado"><a className="btn" href="#/hoje">Voltar</a></Empty></div>;
   if (!workout) return <div className="page"><Empty title="O treino desta sessão foi removido"><a className="btn" href="#/hoje">Voltar</a></Empty></div>;
-
-  // cursor do exercício aberto fica na URL (o botão voltar do celular fecha a tela)
-  const cm = (route.sub || '').match(/^(\d+)\.(\d+)$/);
-  const cur = cm && workout.blocks[+cm[1]]?.items[+cm[2]] ? { bi: +cm[1], ii: +cm[2] } : null;
-  const setCur = (c, replace) => {
-    const base = '#/treino/' + id;
-    if (!c) {
-      if (pushed.current) {
-        pushed.current = false;
-        history.back();
-      } else replaceHash(base);
-      return;
-    }
-    const h = `${base}/${c.bi}.${c.ii}`;
-    if (cur || replace) replaceHash(h);
-    else {
-      pushed.current = true;
-      window.location.hash = h;
-    }
-  };
+  if (route.sub === 'resumo') return <Summary s={s} workout={workout} plan={plan} />;
 
   const mut = (fn) => update((d) => fn(d.sessions.find((x) => x.id === id), d));
   const emptySets = (it) => Array.from({ length: Math.max(1, parseInt(it.sets, 10) || 1) }, () => ({ kg: '', reps: '', done: false }));
-  // log de um item: na sessão salva (ss) cria se faltar; sem ss, só leitura
   const logOf = (it, ss) => {
     if (ss) {
       if (!ss.log[it.id]) ss.log[it.id] = { exerciseId: it.exerciseId, sets: emptySets(it) };
@@ -420,13 +354,26 @@ export default function Session({ id }) {
     }
     return s.log[it.id] || { exerciseId: it.exerciseId, sets: emptySets(it) };
   };
+  const prevCache = {};
+  const prevOf = (it) => (it.exerciseId in prevCache ? prevCache[it.exerciseId] : (prevCache[it.exerciseId] = lastLogFor(data, it.exerciseId, s.id)));
+  const sugKg = (it, si) => {
+    const l = logOf(it);
+    const before = l.sets.slice(0, si).reverse().find((x) => x.kg !== '')?.kg;
+    const p = prevOf(it);
+    return before || l.sets.find((x) => x.kg !== '')?.kg || p?.sets[si]?.kg || p?.sets[p.sets.length - 1]?.kg || (String(it.load || '').match(/[\d.,]+/) || [''])[0];
+  };
+  const sugReps = (it, si) => targetReps(it, si) || prevOf(it)?.sets[si]?.reps || '';
+  const exName = (it) => data.exercises.find((e) => e.id === it?.exerciseId)?.name || 'exercício';
+  const itemAt = (p) => workout.blocks[p.bi]?.items[p.ii];
+  const labelOf = (p) => (workout.blocks[p.bi].items.length > 1 ? `${workout.blocks[p.bi].label}${p.ii + 1}` : '');
+  const doneN = (it) => logOf(it).sets.filter((x) => x.done).length;
+  const flat = workout.blocks.flatMap((b, bi) => b.items.map((it, ii) => ({ bi, ii, it })));
 
   const elapsed = activeSeconds(s, now);
   let total = 0, doneCount = 0;
-  for (const b of workout.blocks) for (const it of b.items) {
-    const l = logOf(it);
-    total += l.sets.length;
-    doneCount += l.sets.filter((x) => x.done).length;
+  for (const { it } of flat) {
+    total += logOf(it).sets.length;
+    doneCount += doneN(it);
   }
 
   const startWorkout = () => {
@@ -448,17 +395,44 @@ export default function Session({ id }) {
     });
   };
 
-  const exName = (it) => data.exercises.find((e) => e.id === it?.exerciseId)?.name || 'exercício';
+  // próximo ponto a fazer: em blocos agrupados, o exercício com menos séries feitas (ordem da volta)
+  const continueAt = () => {
+    for (const [bi, b] of workout.blocks.entries()) {
+      let best = null;
+      b.items.forEach((it, ii) => {
+        const l = logOf(it);
+        const d = doneN(it);
+        if (d < l.sets.length && (best == null || d < best.d)) best = { ii, d };
+      });
+      if (best) return { bi, ii: best.ii };
+    }
+    return null;
+  };
+  const resume = continueAt();
+  const focusOk = focus && itemAt(focus);
+  const expanded = focusOk ? focus : resume;
+  const pending = (p) => p && doneN(itemAt(p)) < logOf(itemAt(p)).sets.length;
+  const target = TIMED.includes(fmt) ? expanded || flat[0] : pending(expanded) ? expanded : resume;
 
-  // Conclui uma série e decide para onde ir (biset/triset/circuito: próximo da volta; simples: fica até acabar)
+  // após concluir: monta as informações da próxima série
+  const infoFor = (to, justIt, justSi) => {
+    if (!to) return null;
+    const t = itemAt(to);
+    const tl = logOf(t);
+    const nsi = tl.sets.findIndex((x, k) => !x.done && !(t.id === justIt.id && k === justSi));
+    if (nsi === -1) return null;
+    const grouped = workout.blocks[to.bi].items.length > 1;
+    return { name: exName(t), label: labelOf(to), si: nsi, of: tl.sets.length, kg: justIt.id === t.id ? logOf(justIt).sets[justSi]?.kg || sugKg(t, nsi) : sugKg(t, nsi), reps: sugReps(t, nsi), unit: t.unit, round: grouped };
+  };
+
   const complete = (bi, ii, siArg) => {
     const b = workout.blocks[bi];
     const it = b.items[ii];
-    const cnt = (x) => logOf(x).sets.filter((y) => y.done).length + (x.id === it.id && si != null ? 1 : 0);
-    const len = (x) => logOf(x).sets.length;
     const l0 = logOf(it);
     let si = siArg != null ? siArg : l0.sets.findIndex((x) => !x.done);
     if (si === -1) si = null;
+    const cnt = (x) => doneN(x) + (x.id === it.id && si != null ? 1 : 0);
+    const len = (x) => logOf(x).sets.length;
     if (!started) startWorkout();
     unlockAudio();
     vibrate(30);
@@ -467,28 +441,36 @@ export default function Session({ id }) {
         const l = logOf(it, ss);
         const set = l.sets[si];
         set.done = true;
-        if (set.kg === '') {
-          const p = lastLogFor(data, it.exerciseId, s.id);
-          set.kg = l.sets.find((x) => x.kg !== '')?.kg || p?.sets[si]?.kg || p?.sets[p.sets.length - 1]?.kg || (String(it.load).match(/[\d.,]+/) || [''])[0] || '';
+        if (set.kg === '') set.kg = sugKg(it, si) || '';
+        if (set.reps === '') set.reps = sugReps(it, si) || '';
+        // tempo por volta nos blocos agrupados
+        if (b.items.length > 1) {
+          const el = Math.round(activeSeconds(ss));
+          ss.roundMark = ss.roundMark || {};
+          if (ss.roundMark[b.id] == null) ss.roundMark[b.id] = el;
+          const rdone = Math.min(...b.items.map((x) => logOf(x, ss).sets.filter((y) => y.done).length));
+          ss.roundTimes = ss.roundTimes || {};
+          const arr = ss.roundTimes[b.id] || [];
+          if (rdone > arr.length) {
+            arr.push(Math.max(0, el - ss.roundMark[b.id]));
+            ss.roundMark[b.id] = el;
+            ss.roundTimes[b.id] = arr;
+          }
         }
-        if (set.reps === '') set.reps = targetReps(it, si) || '';
       });
 
     const grouped = b.items.length > 1;
-    const flat = workout.blocks.flatMap((bb, bj) => bb.items.map((x, ij) => ({ bi: bj, ii: ij, it: x })));
-    const autoAdvance = data.settings.autoAdvance !== false;
-    let to = null, restSec = 0, msg = '';
+    let to = null, restSec = 0, msg = '', round = 0;
 
     if (TIMED.includes(fmt)) {
-      // ciclo contínuo pelos exercícios; no AMRAP, voltar ao início soma uma volta
       const pos = flat.findIndex((x) => x.bi === bi && x.ii === ii);
       const nx = (pos + 1) % flat.length;
       if (nx === 0 && fmt === 'amrap') mut((ss) => (ss.wodRounds = (ss.wodRounds || 0) + 1));
-      to = flat[nx];
+      to = { bi: flat[nx].bi, ii: flat[nx].ii };
     } else {
       const remaining = (x) => cnt(x) < len(x);
       if (grouped) {
-        const r = cnt(it) - 1; // volta recém concluída (0-based)
+        const r = cnt(it) - 1;
         const nextInRound = b.items.findIndex((x, j) => j > ii && cnt(x) <= r && remaining(x));
         if (nextInRound !== -1) {
           to = { bi, ii: nextInRound };
@@ -496,6 +478,7 @@ export default function Session({ id }) {
         } else {
           const first = b.items.findIndex(remaining);
           restSec = fmt ? 0 : parseRest(b.rest || b.items[b.items.length - 1].rest, data.settings.defaultRest);
+          round = r + 1;
           if (first !== -1) {
             to = { bi, ii: first };
             msg = `Volta ${r + 1} concluída!`;
@@ -506,49 +489,54 @@ export default function Session({ id }) {
         restSec = fmt ? 0 : parseRest(it.rest || b.rest, data.settings.defaultRest);
       } else restSec = fmt ? 0 : parseRest(it.rest || b.rest, data.settings.defaultRest);
       if (!to) {
-        // bloco terminado: próximo bloco com séries pendentes
         const order = [...flat.filter((x) => x.bi > bi), ...flat.filter((x) => x.bi < bi)];
         const nx = order.find((x) => x.it.id !== it.id && remaining(x.it));
         if (nx) {
           to = { bi: nx.bi, ii: nx.ii };
-          msg = msg || `Bloco ${b.label} concluído!`;
+          msg = msg || (grouped ? `Bloco ${b.label} concluído!` : `${exName(it)} concluído!`);
         } else {
           restSec = 0;
           setRest(null);
-          msg = 'Todas as séries concluídas! 💪 Finalize o treino.';
+          msg = 'Todas as séries concluídas! 💪';
           beep('end');
           vibrate([100, 60, 100, 60, 300]);
         }
       }
     }
 
-    if (restSec > 0) {
-      const target = to ? workout.blocks[to.bi].items[to.ii] : null;
-      const tl = target ? logOf(target) : null;
-      const nset = tl ? tl.sets.filter((x) => x.done).length + (target.id === it.id && si != null ? 2 : 1) : 0;
-      setRest({ end: Date.now() + restSec * 1000, total: restSec, label: target ? `Próximo: ${exName(target)}${tl ? ` · série ${Math.min(nset, tl.sets.length)}` : ''}` : '' });
-    }
+    const next = infoFor(to, it, si);
+    if (to) {
+      // o que vem depois do próximo (para o descanso em tela cheia)
+      const tpos = flat.findIndex((x) => x.bi === to.bi && x.ii === to.ii);
+      const aft = flat.slice(tpos + 1).find((x) => doneN(x.it) < logOf(x.it).sets.length && x.it.id !== it.id);
+      const after = aft ? `${exName(aft.it)}${sugKg(aft.it, doneN(aft.it)) ? ' · ' + sugKg(aft.it, doneN(aft.it)) + ' kg' : ''}` : '';
+      if (restSec > 0) setRest({ end: Date.now() + restSec * 1000, total: restSec, next, after, round });
+      else if (grouped && to.bi === bi && !TIMED.includes(fmt) && b.items.length <= 3 && !['circuito', 'giantset'].includes(b.methodId)) setRest({ kind: 'go', since: Date.now(), next });
+      else setRest(null);
+      setFocus(to);
+    } else setFocus(null);
     if (msg) setToast(msg);
-    if (cur && autoAdvance) setCur(to || null, true);
   };
 
-  const continueAt = () => {
-    for (const [bi, b] of workout.blocks.entries()) {
-      // em blocos agrupados, continua no exercício com menos séries feitas
-      let best = null;
-      b.items.forEach((it, ii) => {
-        const l = logOf(it);
-        const d = l.sets.filter((x) => x.done).length;
-        if (d < l.sets.length && (best == null || d < best.d)) best = { ii, d };
-      });
-      if (best) return { bi, ii: best.ii };
-    }
-    return null;
+  const toggleSet = (bi, ii, si) => {
+    const it = workout.blocks[bi].items[ii];
+    if (logOf(it).sets[si].done) mut((ss) => (logOf(it, ss).sets[si].done = false));
+    else complete(bi, ii, si);
   };
-  const resume = continueAt();
+  const setKg = (it, si, v) => mut((ss) => {
+    const l = logOf(it, ss);
+    const old = l.sets[si].kg;
+    l.sets[si].kg = v;
+    for (let j = si + 1; j < l.sets.length; j++) if (!l.sets[j].done && (l.sets[j].kg === '' || l.sets[j].kg === old)) l.sets[j].kg = v;
+  });
+  const setReps = (it, si, v) => mut((ss) => (logOf(it, ss).sets[si].reps = v));
+  const addSet = (it) => mut((ss) => { const l = logOf(it, ss); l.sets.push({ kg: l.sets[l.sets.length - 1]?.kg || '', reps: '', done: false }); });
+  const popSet = (it) => mut((ss) => { const l = logOf(it, ss); if (l.sets.length > 1 && !l.sets[l.sets.length - 1].done) l.sets.pop(); });
+  const addRound = (b) => mut((ss) => b.items.forEach((it) => { const l = logOf(it, ss); l.sets.push({ kg: l.sets[l.sets.length - 1]?.kg || '', reps: '', done: false }); }));
+  const popRound = (b) => mut((ss) => b.items.forEach((it) => { const l = logOf(it, ss); if (l.sets.length > 1 && !l.sets[l.sets.length - 1].done) l.sets.pop(); }));
 
   const finish = () => {
-    if (!fmt && doneCount < total && !confirm(`Ainda há ${total - doneCount} séries não marcadas. Finalizar mesmo assim?`)) return;
+    if (!fmt && doneCount < total && !confirm(`Ainda há ${total - doneCount} séries não marcadas. Concluir mesmo assim?`)) return;
     mut((ss) => {
       if (ss.pausedAt) {
         ss.pausedMs = (ss.pausedMs || 0) + (Date.now() - ss.pausedAt);
@@ -561,8 +549,9 @@ export default function Session({ id }) {
       if (fmt === 'amrap') ss.score = { rounds: ss.wodRounds || 0, ...(ss.score || {}) };
     });
     setRest(null);
+    setFocus(null);
     keepAwake(false);
-    window.location.hash = '#/hoje';
+    replaceHash('#/treino/' + id + '/resumo');
   };
   const discard = () => {
     if (!confirm('Descartar este registro de treino?')) return;
@@ -570,119 +559,424 @@ export default function Session({ id }) {
     window.location.hash = '#/hoje';
   };
 
-  const wodFull = fmt ? <WodPanel st={st} workout={workout} s={s} mut={mut} data={data} /> : null;
+  // contagem por exercício
+  let exDone = 0, exPart = 0;
+  for (const { it } of flat) {
+    const d = doneN(it);
+    if (d >= logOf(it).sets.length) exDone++;
+    else if (d > 0) exPart++;
+  }
+  const exLeft = flat.length - exDone - exPart;
+
+  // ---------- renderização dos blocos ----------
+  const metaOf = (it) => {
+    const p = prevOf(it);
+    const ps = p?.sets.filter((x) => x.done) || [];
+    const last = ps.length ? ps.reduce((a, x) => (toNum(x.kg) >= toNum(a.kg) ? x : a), ps[0]) : null;
+    return `${prescription(it)}${last ? ` · última: ${last.kg ? last.kg + ' kg × ' : ''}${last.reps}` : it.load ? ` · ${it.load}` : ''}`;
+  };
+  const doneSummary = (it) => {
+    const ds = logOf(it).sets.filter((x) => x.done);
+    const top = ds.reduce((a, x) => (toNum(x.kg) >= toNum(a?.kg) ? x : a), ds[0]);
+    return `${ds.length} séries${top ? ` · ${top.kg ? top.kg + ' kg × ' : ''}${top.reps}` : ''}`;
+  };
+  const isTarget = (bi, ii) => target && target.bi === bi && target.ii === ii;
+
+  const renderExpanded = (bi, ii, it, b, badge) => {
+    const l = logOf(it);
+    const curSi = l.sets.findIndex((x) => !x.done);
+    const restS = parseRest(it.rest || b.rest, data.settings.defaultRest);
+    return (
+      <>
+        <SetTable
+          it={it} log={l} prev={prevOf(it)} curSi={isTarget(bi, ii) ? curSi : -1}
+          sugKg={(si) => sugKg(it, si)} sugReps={(si) => sugReps(it, si)}
+          onKg={(si, v) => setKg(it, si, v)} onReps={(si, v) => setReps(it, si, v)} onToggle={(si) => toggleSet(bi, ii, si)}
+        />
+        {it.notes && <div className="note" style={{ marginTop: 8 }}>{it.notes}</div>}
+        {noteOpen === it.id && <textarea rows={2} style={{ marginTop: 8 }} placeholder="Anotação deste exercício…" value={l.note || ''} onChange={(e) => mut((ss) => (logOf(it, ss).note = e.target.value))} />}
+        {noteOpen !== it.id && l.note && <div className="note" style={{ marginTop: 8 }}>✎ {l.note}</div>}
+        <div className="row gap6 exfoot">
+          {!badge && <button className="lnk" onClick={() => addSet(it)}>+ Série</button>}
+          {!badge && l.sets.length > 1 && !l.sets[l.sets.length - 1].done && <button className="lnk mut" onClick={() => popSet(it)}>− Série</button>}
+          <span className="grow" />
+          {!badge && !TIMED.includes(fmt) && <span className="sub">desc. {restTxt(restS)}</span>}
+          <button className="lnk mut" onClick={() => setNoteOpen(noteOpen === it.id ? null : it.id)}>✎ Anotação</button>
+        </div>
+      </>
+    );
+  };
+
+  const renderSingle = (b, bi) => {
+    const it = b.items[0];
+    const l = logOf(it);
+    const d = doneN(it);
+    const ok = d >= l.sets.length;
+    const open = expanded && expanded.bi === bi && expanded.ii === 0;
+    const n = flat.findIndex((x) => x.bi === bi) + 1;
+    if (!open)
+      return (
+        <button key={b.id} className={'exc' + (ok ? ' done' : '')} onClick={() => setFocus({ bi, ii: 0 })}>
+          <span className={'num' + (ok ? ' on' : d ? ' part' : '')}>{ok ? <Icon name="check" size={15} stroke={3} /> : d ? `${d}/${l.sets.length}` : n}</span>
+          <span className="grow exc-t"><b>{exName(it)}</b><small>{ok || d ? doneSummary(it) : metaOf(it)}</small></span>
+          <MethodBadge id={b.methodId} />
+        </button>
+      );
+    return (
+      <div key={b.id} className="exc cur">
+        <div className="row gap10">
+          <span className={'num ac' + (ok ? ' on' : '')}>{ok ? <Icon name="check" size={15} stroke={3} /> : n}</span>
+          <div className="grow exc-t">
+            <b style={{ fontSize: 17 }}>{exName(it)}</b>
+            <small>Meta {prescription(it)}{it.load ? ` · ${it.load}` : ''}{it.rir ? ` · ${it.rir}` : ''}{it.cadence ? ` · cad. ${it.cadence}` : ''}</small>
+          </div>
+          <MethodBadge id={b.methodId} />
+          <button className="icon-btn sm" onClick={() => setInfo(it.exerciseId)} aria-label="Ver exercício"><Icon name="info" size={20} /></button>
+        </div>
+        {renderExpanded(bi, 0, it, b)}
+      </div>
+    );
+  };
+
+  const blockHead = (b, m, extra) => {
+    const rounds = Math.max(...b.items.map((x) => logOf(x).sets.length));
+    const rd = Math.min(...b.items.map(doneN));
+    const restS = parseRest(b.rest || b.items[b.items.length - 1].rest, data.settings.defaultRest);
+    return (
+      <div className="bh">
+        <span className="mtag">{(m?.name || 'Bloco').toUpperCase()}</span>
+        <b>{rd >= rounds ? `${rounds} voltas ✓` : `Volta ${rd + 1} de ${rounds}`}</b>
+        <span className="grow" />
+        {!TIMED.includes(fmt) && !fmt && <span className="sub">{extra || `descanso ${restTxt(restS)} após a volta`}</span>}
+      </div>
+    );
+  };
+
+  const renderPair = (b, bi, m) => {
+    const rounds = Math.max(...b.items.map((x) => logOf(x).sets.length));
+    const rd = Math.min(...b.items.map(doneN));
+    const active = (resume?.bi === bi) || (expanded?.bi === bi);
+    const restS = parseRest(b.rest || b.items[b.items.length - 1].rest, data.settings.defaultRest);
+    return (
+      <div key={b.id} className={'gblk' + (active ? ' act' : '')} style={{ '--g': m?.color || 'var(--ac)' }}>
+        {blockHead(b, m)}
+        {b.items.map((it, ii) => (
+          <div key={it.id} className="gitem">
+            <span className={'lt' + (isTarget(bi, ii) && active ? ' on' : doneN(it) >= logOf(it).sets.length ? ' ok' : '')}>{b.label}{ii + 1}</span>
+            <button className="grow exc-t" onClick={() => setFocus({ bi, ii })}><b>{exName(it)}</b><small>{metaOf(it)}</small></button>
+            <button className="icon-btn sm" onClick={() => setInfo(it.exerciseId)} aria-label="Ver exercício"><Icon name="info" size={18} /></button>
+          </div>
+        ))}
+        <div className="ptab" style={{ gridTemplateColumns: `34px repeat(${b.items.length}, minmax(0, 1fr))` }}>
+          <span className="h">#</span>
+          {b.items.map((it, ii) => <span key={it.id} className="h c">{b.label}{ii + 1} · kg × {it.unit === 's' ? 'seg' : it.unit === 'm' ? 'm' : 'reps'}</span>)}
+          {Array.from({ length: rounds }, (_, r) => (
+            <Fragment key={r}>
+              <span className={'vl' + (r === rd && active ? ' cur' : '')}>{r + 1}{r === rd && active ? ' ▸' : ''}</span>
+              {b.items.map((it, ii) => {
+                const x = logOf(it).sets[r];
+                if (!x) return <span key={it.id} />;
+                const now = isTarget(bi, ii) && r === doneN(it) && active;
+                return (
+                  <div key={it.id} className={'pc' + (x.done ? ' ok' : '') + (now ? ' now' : '')}>
+                    <input inputMode="decimal" placeholder={sugKg(it, r) || '–'} value={x.kg} onChange={(e) => setKg(it, r, e.target.value)} aria-label={`${exName(it)} volta ${r + 1} kg`} />
+                    <span>×</span>
+                    <input inputMode="decimal" placeholder={sugReps(it, r) || '–'} value={x.reps} onChange={(e) => setReps(it, r, e.target.value)} aria-label={`${exName(it)} volta ${r + 1} reps`} />
+                    <button className={'mck' + (x.done ? ' on' : '')} onClick={() => toggleSet(bi, ii, r)} aria-label="Marcar"><Icon name="check" size={13} stroke={3.5} /></button>
+                  </div>
+                );
+              })}
+            </Fragment>
+          ))}
+        </div>
+        <div className="row gap6 exfoot">
+          <span className="sub">Ordem: {b.items.map((_, ii) => <b key={ii} style={{ color: 'var(--tx)' }}>{b.label}{ii + 1} → </b>)}{fmt ? '' : `descanso ${restTxt(restS)} → `}repete</span>
+          <span className="grow" />
+          <button className="lnk" onClick={() => addRound(b)}>+ volta</button>
+          {rounds > 1 && <button className="lnk mut" onClick={() => popRound(b)}>−</button>}
+        </div>
+      </div>
+    );
+  };
+
+  const renderRows = (b, bi, m) => {
+    const rounds = Math.max(...b.items.map((x) => logOf(x).sets.length));
+    const active = (resume?.bi === bi) || (expanded?.bi === bi);
+    const open = expanded?.bi === bi ? expanded.ii : -1;
+    return (
+      <div key={b.id} className={'gblk' + (active ? ' act' : '')} style={{ '--g': m?.color || 'var(--ac)' }}>
+        {blockHead(b, m)}
+        {b.items.map((it, ii) => {
+          const l = logOf(it);
+          const d = doneN(it);
+          const lastDoneSet = [...l.sets].reverse().find((x) => x.done);
+          return (
+            <div key={it.id} className={'grow-it' + (open === ii ? ' open' : '')}>
+              <div className="gitem">
+                <span className={'lt' + (isTarget(bi, ii) && active ? ' on' : d >= l.sets.length ? ' ok' : '')}>{b.label}{ii + 1}</span>
+                <button className="grow exc-t" onClick={() => setFocus({ bi, ii })}>
+                  <b>{exName(it)}</b>
+                  <small>{lastDoneSet ? `V${d}: ${lastDoneSet.kg ? lastDoneSet.kg + ' kg × ' : ''}${lastDoneSet.reps}` : metaOf(it)}</small>
+                </button>
+                <span className="rdots">{Array.from({ length: rounds }, (_, r) => <i key={r} className={l.sets[r]?.done ? 'on' : ''} />)}</span>
+                {open === ii && <button className="icon-btn sm" onClick={() => setInfo(it.exerciseId)} aria-label="Ver exercício"><Icon name="info" size={18} /></button>}
+              </div>
+              {open === ii && renderExpanded(bi, ii, it, b, true)}
+            </div>
+          );
+        })}
+        <div className="row gap6 exfoot">
+          <span className="sub">Toque num exercício para ver e editar todas as voltas</span>
+          <span className="grow" />
+          <button className="lnk" onClick={() => addRound(b)}>+ volta</button>
+          {rounds > 1 && <button className="lnk mut" onClick={() => popRound(b)}>−</button>}
+        </div>
+      </div>
+    );
+  };
+
+  const renderCircuit = (b, bi, m) => {
+    const rounds = Math.max(...b.items.map((x) => logOf(x).sets.length));
+    const rd = Math.min(rounds - 1, Math.min(...b.items.map(doneN)));
+    const allDone = b.items.every((x) => doneN(x) >= logOf(x).sets.length);
+    const active = (resume?.bi === bi) || (expanded?.bi === bi);
+    const restS = parseRest(b.rest || b.items[b.items.length - 1].rest, data.settings.defaultRest);
+    const times = s.roundTimes?.[b.id] || [];
+    return (
+      <div key={b.id} className={'gblk circ' + (active ? ' act' : '')} style={{ '--g': m?.color || 'var(--ok)' }}>
+        <div className="circ-top">
+          <div className="row gap8">
+            <span className="mtag">{(m?.name || 'Circuito').toUpperCase()}</span>
+            <span className="grow" />
+            <span className="sub">{b.items.length} estações{fmt ? '' : ` · ${restTxt(restS)} entre voltas`}</span>
+          </div>
+          <div className="row" style={{ alignItems: 'flex-end', marginTop: 8 }}>
+            <div><div className="kl">Volta</div><div className="big">{allDone ? rounds : rd + 1}<small> / {rounds}</small></div></div>
+            <span className="grow" />
+            {allDone && <b style={{ color: 'var(--ok)' }}>✓ concluído</b>}
+          </div>
+          <div className="rbars">{Array.from({ length: rounds }, (_, r) => <i key={r} className={r < rd || allDone ? 'on' : r === rd ? 'half' : ''} />)}</div>
+        </div>
+        {!allDone && <div className="kl" style={{ margin: '12px 2px 6px' }}>Estações · volta {rd + 1}</div>}
+        {!allDone && b.items.map((it, ii) => {
+          const x = logOf(it).sets[rd];
+          const prevR = rd > 0 ? logOf(it).sets[rd - 1] : prevOf(it)?.sets[rd];
+          const isNow = isTarget(bi, ii) && active && x && !x.done;
+          const showKg = it.unit !== 's' && it.unit !== 'm';
+          return (
+            <div key={it.id} className={'stn' + (x?.done ? ' done' : '') + (isNow ? ' now' : '')}>
+              <button className={'num' + (x?.done ? ' on' : isNow ? ' ac' : '')} onClick={() => x && toggleSet(bi, ii, rd)} aria-label="Marcar estação">{x?.done ? <Icon name="check" size={15} stroke={3} /> : ii + 1}</button>
+              <button className="grow exc-t" onClick={() => setFocus({ bi, ii })}>
+                <b>{exName(it)}</b>
+                <small>{x?.done ? `${x.kg ? x.kg + ' kg · ' : ''}${x.reps}${it.unit === 's' ? '"' : it.unit === 'm' ? ' m' : ' reps'}` : `meta ${targetReps(it, rd) || '–'}${it.unit === 's' ? '"' : it.unit === 'm' ? ' m' : ''}${it.load ? ' · ' + it.load : ''}`}</small>
+              </button>
+              {isNow && x ? (
+                <span className="row gap6">
+                  {showKg && <input className="in sm" inputMode="decimal" placeholder={sugKg(it, rd) || 'kg'} value={x.kg} onChange={(e) => setKg(it, rd, e.target.value)} aria-label="kg" />}
+                  <input className="in sm" inputMode="decimal" placeholder={sugReps(it, rd) || '–'} value={x.reps} onChange={(e) => setReps(it, rd, e.target.value)} aria-label="reps" />
+                </span>
+              ) : prevR?.done || prevR?.reps ? (
+                <span className="sub">{rd > 0 ? `V${rd}` : 'últ.'}: {prevR.kg ? prevR.kg + '×' : ''}{prevR.reps}</span>
+              ) : null}
+            </div>
+          );
+        })}
+        <details className="rsum">
+          <summary className="row gap8"><span className="sub">Resumo das voltas</span><span className="grow" /><span className="sub">{times.map((t, i) => `V${i + 1} ${fmtTime(t)}`).join(' · ')}</span><Icon name="chevdown" size={16} /></summary>
+          {b.items.map((it) => (
+            <div key={it.id} className="hrow"><span>{exName(it)}</span><span className="mut">{logOf(it).sets.map((x) => (x.done ? `${x.kg ? x.kg + '×' : ''}${x.reps}` : '·')).join('  ')}</span></div>
+          ))}
+          <div className="row gap6" style={{ marginTop: 8 }}>
+            <button className="lnk" onClick={() => addRound(b)}>+ volta</button>
+            {rounds > 1 && <button className="lnk mut" onClick={() => popRound(b)}>− volta</button>}
+          </div>
+        </details>
+      </div>
+    );
+  };
+
+  const viewOf = (b) => (b.items.length === 1 ? 'single' : ['circuito', 'giantset'].includes(b.methodId) || b.items.length >= 4 ? 'circuit' : b.items.length === 2 ? 'pair' : 'rows');
+
+  // botão principal
+  let mainLabel = '', mainAct = null;
+  if (finished) {
+    mainLabel = 'Ver resumo';
+    mainAct = () => go('#/treino/' + id + '/resumo');
+  } else if (!started && !doneCount) {
+    mainLabel = 'Iniciar treino';
+    mainAct = startWorkout;
+  } else if (target && (TIMED.includes(fmt) || pending(target))) {
+    const t = itemAt(target);
+    const b = workout.blocks[target.bi];
+    const si = doneN(t);
+    const v = viewOf(b);
+    if (TIMED.includes(fmt)) {
+      const pos = flat.findIndex((x) => x.bi === target.bi && x.ii === target.ii);
+      mainLabel = `Feito → ${exName(flat[(pos + 1) % flat.length].it)}`;
+    } else if (v === 'circuit') {
+      const nx = b.items.findIndex((x, j) => j > target.ii && doneN(x) <= si);
+      mainLabel = nx !== -1 ? `Feito → ${exName(b.items[nx])}` : `Feito · fecha volta ${si + 1}`;
+    } else if (v === 'single') mainLabel = `Concluir série ${si + 1}`;
+    else mainLabel = `Concluir ${labelOf(target)} · V${si + 1}`;
+    mainAct = () => complete(target.bi, target.ii, TIMED.includes(fmt) && !pending(target) ? null : si);
+  } else {
+    mainLabel = 'Concluir treino';
+    mainAct = finish;
+  }
+
 
   return (
-    <div className="page session">
-      <div className="sess-top">
-        <button className="icon-btn" onClick={() => (window.location.hash = '#/hoje')} aria-label="Voltar"><Icon name="back" /></button>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div className="sub">{fmtDate(s.date, { long: true })} · {plan ? plan.name : 'Treino avulso'}</div>
-          <h1 className="ellipsis">{workout.name}{workout.subtitle ? <span className="mut"> — {workout.subtitle}</span> : null}</h1>
+    <div className="page session2">
+      <div className="s2-top">
+        <button className="icon-btn" onClick={() => go('#/hoje')} aria-label="Minimizar"><Icon name="chevdown" size={24} /></button>
+        <div className="grow" style={{ minWidth: 0, textAlign: 'center' }}>
+          <div className="s2-title ellipsis">{workout.name}{workout.subtitle ? ` · ${workout.subtitle}` : ''}</div>
+          <div className={'s2-clock' + (paused ? ' paused' : '')}>{started ? `● ${fmtTime(elapsed)}` : fmtDate(s.date, { long: true })}{paused ? ' · pausado' : ''}</div>
         </div>
-        {started && !finished && (
-          <button className={'icon-btn' + (paused ? ' on' : '')} onClick={togglePause} aria-label={paused ? 'Retomar' : 'Pausar'}>
-            <Icon name={paused ? 'play' : 'pause'} size={18} fill={paused ? 'currentColor' : undefined} stroke={paused ? 0 : 2.5} />
-          </button>
-        )}
-        {started && <div className={'sess-clock' + (paused ? ' paused' : '')}><Icon name="timer" size={16} /> {fmtTime(elapsed)}</div>}
+        <button className="lnk strong" onClick={finished ? () => go('#/treino/' + id + '/resumo') : finish}>{finished ? 'Resumo' : 'Concluir'}</button>
       </div>
-
-      {!started && !finished && (
-        <div className="card startcard">
-          <div>
-            <b>Pronto para começar?</b>
-            <div className="sub">O cronômetro só começa quando você tocar em iniciar. Toque em um exercício para ver vídeo, séries e descanso.</div>
-          </div>
-          <button className="btn lg" onClick={startWorkout}><Icon name="play" size={18} fill="currentColor" stroke={0} /> Iniciar treino</button>
-        </div>
-      )}
-      {paused && <div className="note warn">Treino pausado — toque em ▶ para retomar.</div>}
-
-      {wodFull}
-
-      <div className="bar thick"><div style={{ width: (total ? (doneCount / total) * 100 : 0) + '%' }} /></div>
-      <div className="sub" style={{ marginTop: -6 }}>
-        {doneCount} de {total} séries · {sessionVolume(s).toLocaleString('pt-BR')} kg de volume
-        {finished && ' · ✓ treino concluído'}
-        {finished && scoreLabel(workout, s) && ` · ${scoreLabel(workout, s)}`}
+      <div className="row gap8">
+        <div className="bar grow" style={{ margin: 0 }}><div style={{ width: (total ? (doneCount / total) * 100 : 0) + '%' }} /></div>
+        <b className="sub">{doneCount}/{total} séries</b>
       </div>
-      {started && !finished && resume && (
-        <button className="btn block" onClick={() => setCur(resume)}>
-          <Icon name="play" size={16} fill="currentColor" stroke={0} /> {doneCount ? 'Continuar' : 'Começar'}: {exName(workout.blocks[resume.bi].items[resume.ii])}
-        </button>
-      )}
+      <div className="row gap6 wrap">
+        {exDone > 0 && <span className="tag" style={{ '--c': 'var(--ok)' }}>✓ {exDone} feito{exDone > 1 ? 's' : ''}</span>}
+        {exPart > 0 && <span className="tag" style={{ '--c': 'var(--ac)' }}>{exPart} em andamento</span>}
+        {exLeft > 0 && <span className="tag neutral">{exLeft} falta{exLeft > 1 ? 'm' : ''}</span>}
+        {finished && <span className="tag" style={{ '--c': 'var(--ok)' }}>treino concluído</span>}
+        {plan && <span className="sub grow" style={{ textAlign: 'right' }}>{plan.name}</span>}
+      </div>
+      {paused && <div className="note warn">Treino pausado — toque em Retomar para continuar.</div>}
+      {fmt && <WodPanel st={st} workout={workout} s={s} mut={mut} data={data} />}
 
       {workout.blocks.map((b, bi) => {
-        const grouped = b.items.length > 1;
         const m = data.methods.find((x) => x.id === b.methodId);
-        const rounds = Math.max(...b.items.map((x) => logOf(x).sets.length));
-        const roundsDone = Math.min(...b.items.map((x) => logOf(x).sets.filter((y) => y.done).length));
-        return (
-          <section key={b.id} className={'sblk' + (grouped ? ' grouped' : '')} style={grouped ? { '--g': m?.color } : undefined}>
-            <div className="blk-h">
-              <span className="blk-l">{b.label}</span>
-              <MethodBadge id={b.methodId} extra={b.rest ? `descanso ${b.rest}` : ''} />
-              {grouped && !TIMED.includes(fmt) && <span className="sub">{roundsDone >= rounds ? '✓ concluído' : `volta ${roundsDone + 1} de ${rounds}`}</span>}
-            </div>
-            {b.items.map((it, ii) => {
-              const ex = data.exercises.find((e) => e.id === it.exerciseId);
-              const l = logOf(it);
-              const d = l.sets.filter((x) => x.done).length;
-              const kgs = [...new Set(l.sets.filter((x) => x.done && x.kg !== '').map((x) => x.kg))];
-              const reps = l.sets.filter((x) => x.done && x.reps !== '').map((x) => x.reps);
-              const ok = d >= l.sets.length;
-              return (
-                <button key={it.id} className={'srow' + (ok ? ' ok' : '')} onClick={() => setCur({ bi, ii })}>
-                  <span className={'thumb' + (hasMedia(ex) ? ' has' : '')}>{ok ? <Icon name="check" size={16} stroke={3} /> : <Icon name="play" size={14} fill="currentColor" stroke={0} />}</span>
-                  <span className="exrow-t">
-                    <b>{ex?.name || '—'}</b>
-                    <small>
-                      {prescription(it)}
-                      {kgs.length ? ` · ${kgs.join('/')} kg` : it.load ? ` · ${it.load}` : ''}
-                      {reps.length ? ` · feito ${reps.join(', ')}` : ''}
-                    </small>
-                  </span>
-                  <span className="pips">{l.sets.map((x, i) => <i key={i} className={x.done ? 'on' : ''} />)}</span>
-                  <Icon name="next" size={16} />
-                </button>
-              );
-            })}
-          </section>
-        );
+        const v = viewOf(b);
+        if (v === 'single') return renderSingle(b, bi);
+        if (v === 'pair') return renderPair(b, bi, m);
+        if (v === 'rows') return renderRows(b, bi, m);
+        return renderCircuit(b, bi, m);
       })}
 
       <div className="card">
         <div className="lbl">Anotações do treino</div>
-        <textarea rows={3} placeholder="Como foi o treino? Dores, sensações, ajustes…" value={s.notes} onChange={(e) => mut((ss) => (ss.notes = e.target.value))} />
+        <textarea rows={2} placeholder="Como foi o treino? Dores, sensações, ajustes…" value={s.notes} onChange={(e) => mut((ss) => (ss.notes = e.target.value))} />
       </div>
-      <div className="row gap8 between wrap" style={{ marginBottom: rest ? 110 : 20 }}>
-        <button className="btn ghost danger" onClick={discard}><Icon name="trash" size={16} /> Descartar</button>
-        {finished ? (
-          <button className="btn" onClick={() => (window.location.hash = '#/hoje')}>Salvar alterações</button>
-        ) : (
-          <button className={'btn' + (total && doneCount >= total ? ' pulse' : '')} onClick={finish}><Icon name="check" size={18} stroke={3} /> Finalizar treino</button>
+      <div className="row center"><button className="btn ghost danger sm" onClick={discard}><Icon name="trash" size={15} /> Descartar registro</button></div>
+      <div style={{ height: rest ? 200 : 100 }} />
+
+      {!restFull && <RestBar rest={rest} setRest={setRest} countdown={data.settings.countdown !== false} onExpand={setRestFull} />}
+      {restFull && <RestBar rest={rest} setRest={setRest} countdown={data.settings.countdown !== false} onExpand={setRestFull} full />}
+      <div className="dock">
+        {started && !finished && (
+          <button className="btn ghost lg" onClick={togglePause}>
+            <Icon name={paused ? 'play' : 'pause'} size={18} fill={paused ? 'currentColor' : undefined} stroke={paused ? 0 : 2.5} /> {paused ? 'Retomar' : 'Pausar'}
+          </button>
         )}
+        <button className={'btn lg grow' + (mainAct === finish && doneCount >= total ? ' pulse' : '')} onClick={mainAct}>
+          {mainAct === startWorkout ? <Icon name="play" size={18} fill="currentColor" stroke={0} /> : <Icon name="check" size={18} stroke={3} />} <span className="ellipsis">{mainLabel}</span>
+        </button>
       </div>
-      {!cur && <RestTimer rest={rest} setRest={setRest} countdown={data.settings.countdown !== false} />}
-      {cur && (
-        <ExerciseScreen
-          s={s}
-          workout={workout}
-          cur={cur}
-          setCur={setCur}
-          onComplete={complete}
-          mut={mut}
-          logOf={logOf}
-          data={data}
-          rest={rest}
-          setRest={setRest}
-          started={started}
-          elapsed={elapsed}
-          wod={fmt ? <WodPanel st={st} workout={workout} s={s} mut={mut} data={data} compact /> : null}
-        />
-      )}
+      {info && <ExerciseModal exerciseId={info} onClose={() => setInfo(null)} extra={(() => {
+        const h = exerciseHistory(data, info).slice(-3).reverse();
+        return h.length ? <div className="stack" style={{ gap: 4, marginTop: 10 }}><div className="kl">Últimas vezes</div>{h.map((x) => <div key={x.sessionId} className="hrow"><span>{fmtDate(x.date)}</span><span className="mut">{x.sets.map((y) => `${y.kg || 0}×${y.reps || 0}`).join('  ')}</span></div>)}</div> : null;
+      })()} />}
       {toast && <div className="toast">{toast}</div>}
+    </div>
+  );
+}
+
+// ---------- resumo pós-treino ----------
+function Summary({ s, workout, plan }) {
+  const { data, update } = useData();
+  const mut = (fn) => update((d) => fn(d.sessions.find((x) => x.id === s.id)));
+  const prev = previousSession(data, s);
+  const vol = sessionVolume(s);
+  const pvol = prev ? sessionVolume(prev) : 0;
+  const dv = pvol ? Math.round(((vol - pvol) / pvol) * 100) : null;
+  let total = 0, done = 0;
+  for (const k of Object.keys(s.log)) {
+    total += s.log[k].sets.length;
+    done += s.log[k].sets.filter((x) => x.done).length;
+  }
+  const recs = sessionRecords(data, s);
+  const exName = (id) => data.exercises.find((e) => e.id === id)?.name || '—';
+  const rows = [];
+  for (const b of workout.blocks)
+    for (const it of b.items) {
+      const l = s.log[it.id];
+      if (!l) continue;
+      const ds = l.sets.filter((x) => x.done);
+      if (!ds.length) continue;
+      const top = Math.max(...ds.map((x) => toNum(x.kg)));
+      const pl = prev?.log && Object.values(prev.log).find((x) => x.exerciseId === it.exerciseId);
+      const ptop = pl ? Math.max(0, ...pl.sets.filter((x) => x.done).map((x) => toNum(x.kg))) : null;
+      rows.push({ id: it.id, exId: it.exerciseId, top, n: ds.length, reps: ds.map((x) => x.reps).join('/'), diff: ptop != null && top ? top - ptop : null });
+    }
+  rows.sort((a, b) => (b.diff || 0) - (a.diff || 0));
+  const st = plan ? (() => {
+    const totalDays = daysBetween(plan.start, plan.end) + 1;
+    return Math.min(Math.ceil(totalDays / 7), Math.max(1, Math.floor(daysBetween(plan.start, s.date) / 7) + 1));
+  })() : null;
+  const justNow = s.finishedAt && Date.now() - new Date(s.finishedAt).getTime() < 3600000;
+  const load = sessionLoad(s);
+
+  return (
+    <div className="page summary">
+      <div className="row between">
+        <button className="icon-btn" onClick={() => go('#/hoje')} aria-label="Fechar"><Icon name="x" /></button>
+        <a className="lnk" href={'#/treino/' + s.id}>Editar séries</a>
+      </div>
+      <div style={{ textAlign: 'center' }}>
+        <div style={{ fontSize: 50 }}>{recs.length ? '🏆' : '💪'}</div>
+        <h1>{justNow ? 'Treino concluído!' : 'Resumo do treino'}</h1>
+        <div className="sub">{workout.name}{plan ? ` · ${plan.name}` : ' · avulso'}{st ? ` · semana ${st}` : ''} · {fmtDate(s.date, { long: true })}</div>
+      </div>
+      <div className="kpis">
+        <div className="card kpi"><div className="kl">Duração</div><div className="kv">{s.duration != null ? fmtTime(s.duration) : '—'}</div></div>
+        <div className="card kpi"><div className="kl">Volume</div><div className="kv">{vol.toLocaleString('pt-BR')} <small>kg</small>{dv != null && <small className={dv >= 0 ? 'ok-tx' : 'bad-tx'}>{dv >= 0 ? '+' : ''}{dv}%</small>}</div></div>
+        <div className="card kpi"><div className="kl">Séries</div><div className="kv">{done} <small>/ {total}</small></div></div>
+        <div className="card kpi"><div className="kl">Recordes</div><div className="kv ac-tx">{recs.length} {recs.length ? '🏆' : ''}</div></div>
+      </div>
+      {scoreLabel(workout, s) && <div className="note ok">Resultado: <b>{scoreLabel(workout, s)}</b></div>}
+      {recs.length > 0 && (
+        <div className="card" style={{ padding: '4px 14px' }}>
+          {recs.map((r) => (
+            <a key={r.exerciseId} className="li" href={'#/exercicio/' + r.exerciseId}>
+              <span style={{ fontSize: 18 }}>🏆</span>
+              <span className="grow"><b>{exName(r.exerciseId)}</b><small className="mut">novo 1RM estimado</small></span>
+              <span style={{ textAlign: 'right' }}><b>{Math.round(r.value)} kg</b><small className="ok-tx" style={{ display: 'block' }}>+{Math.round((r.value - r.prev) * 10) / 10} kg</small></span>
+            </a>
+          ))}
+        </div>
+      )}
+      {rows.length > 0 && (
+        <div className="card" style={{ padding: '4px 14px' }}>
+          <div className="kl" style={{ marginTop: 10 }}>{prev ? `Comparado com ${fmtDate(prev.date)}` : 'Cargas'}</div>
+          {rows.map((r) => (
+            <div key={r.id} className="li">
+              <span className="grow"><b>{exName(r.exId)}</b></span>
+              {r.diff == null ? <span className="mut">{r.top ? r.top + ' kg' : `${r.n} séries · ${r.reps}`}</span> : r.diff > 0 ? <b className="ok-tx">{r.top} kg (+{r.diff})</b> : r.diff < 0 ? <span className="bad-tx">{r.top} kg ({r.diff})</span> : <span className="mut">{r.top ? r.top + ' kg · ' : ''}igual à última</span>}
+            </div>
+          ))}
+        </div>
+      )}
+      <div>
+        <h2 className="sec">Como foi o treino? (esforço percebido)</h2>
+        <div className="rpe">
+          {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => <button key={n} className={Number(s.rpe) === n ? 'on' : ''} onClick={() => mut((ss) => (ss.rpe = n))}>{n}</button>)}
+        </div>
+        <div className="row between sub" style={{ marginTop: 4 }}><span>muito leve</span><span>máximo</span></div>
+        <div className="card loadc" style={{ marginTop: 10 }}>
+          <div className="grow"><div className="kl ac-tx">Carga da sessão</div><div className="sub">{Math.round(sessionMinutes(s))} min × RPE {s.rpe || `${DEFAULT_RPE} (estimado)`}</div></div>
+          <b>{load} <small className="mut">UA</small></b>
+        </div>
+      </div>
+      <div className="card">
+        <div className="lbl">Anotação</div>
+        <textarea rows={3} placeholder="Ombro incomodou, faltou energia, aumentar carga no próximo…" value={s.notes || ''} onChange={(e) => mut((ss) => (ss.notes = e.target.value))} />
+      </div>
+      <button className="btn lg block" onClick={() => go('#/hoje')}>Salvar treino</button>
     </div>
   );
 }

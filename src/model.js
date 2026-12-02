@@ -79,6 +79,7 @@ export function emptyData() {
     plans: [],
     workouts: [], // treinos avulsos (sem período)
     sessions: [],
+    activities: [], // corrida, bike, natação…
     activePlanId: null
   };
 }
@@ -396,5 +397,155 @@ export function newSession(plan, workout, date) {
     status: 'in_progress',
     notes: '',
     log
+  };
+}
+
+// ---------- atividades (corrida, bike, natação…) ----------
+// distância sempre guardada em km; natação é exibida em metros
+export const SPORTS = [
+  { id: 'corrida', name: 'Corrida', icon: '🏃', color: '#4cc9f0', pace: 'km', dist: true, elev: true },
+  { id: 'bike', name: 'Bike', icon: '🚴', color: '#f7b801', pace: 'speed', dist: true, elev: true, power: true },
+  { id: 'natacao', name: 'Natação', icon: '🏊', color: '#b388ff', pace: '100m', dist: true, meters: true },
+  { id: 'trilha', name: 'Trilha', icon: '🥾', color: '#38d39f', pace: 'km', dist: true, elev: true },
+  { id: 'caminhada', name: 'Caminhada', icon: '🚶', color: '#60a5fa', pace: 'km', dist: true, elev: true },
+  { id: 'outro', name: 'Outro', icon: '⚡', color: '#ff5d73', named: true }
+];
+export const STRENGTH = { id: 'musculacao', name: 'Musculação', icon: '🏋️', color: '#c6f432' };
+export const ACTIVITY_KINDS = ['Leve', 'Intervalado', 'Longo', 'Prova'];
+export const sportOf = (id) => SPORTS.find((x) => x.id === id) || SPORTS[SPORTS.length - 1];
+export const activityName = (a) => (a.sport === 'outro' && a.name ? a.name : sportOf(a.sport).name);
+
+// pace: segundos por km (ou por 100 m na natação); bike: km/h
+export function paceOf(a) {
+  const sp = sportOf(a.sport);
+  const d = Number(a.distance) || 0;
+  if (!d || !a.duration) return null;
+  if (sp.pace === 'speed') return { v: (d / (a.duration / 3600)).toFixed(1).replace('.', ','), u: 'km/h' };
+  if (sp.pace === '100m') return { v: fmtTime(a.duration / (d * 10)), u: '/100 m' };
+  if (sp.pace === 'km') return { v: fmtTime(a.duration / d), u: '/km' };
+  return null;
+}
+export const fmtDist = (a) => {
+  const d = Number(a.distance) || 0;
+  if (!d) return '';
+  return sportOf(a.sport).meters ? `${Math.round(d * 1000).toLocaleString('pt-BR')} m` : `${d.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} km`;
+};
+export const fmtDur = (sec) => {
+  sec = Math.round(sec || 0);
+  const h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60);
+  return h ? `${h}h${pad(m)}` : `${m} min`;
+};
+
+// ---------- carga (sRPE = minutos × esforço percebido) ----------
+export const DEFAULT_RPE = 6; // usado quando o treino não tem RPE registrado
+export function sessionMinutes(s) {
+  if (s.duration != null) return s.duration / 60;
+  if (s.startedAt && s.finishedAt) return activeSeconds(s) / 60;
+  let sets = 0;
+  for (const k of Object.keys(s.log || {})) sets += s.log[k].sets.filter((x) => x.done).length;
+  return sets * 2.5;
+}
+export const sessionLoad = (s) => Math.round(sessionMinutes(s) * (Number(s.rpe) || DEFAULT_RPE));
+export const activityLoad = (a) => Math.round(((a.duration || 0) / 60) * (Number(a.rpe) || 5));
+
+// Todas as sessões concluídas e atividades como "eventos de treino" comparáveis
+export function trainingEvents(data) {
+  const out = [];
+  for (const s of data.sessions) {
+    if (s.status !== 'done') continue;
+    out.push({ kind: 'session', id: s.id, date: s.date, sport: 'musculacao', min: sessionMinutes(s), load: sessionLoad(s), km: 0, ref: s });
+  }
+  for (const a of data.activities || [])
+    out.push({ kind: 'activity', id: a.id, date: a.date, sport: a.sport, min: (a.duration || 0) / 60, load: activityLoad(a), km: Number(a.distance) || 0, ref: a });
+  return out.sort((a, b) => b.date.localeCompare(a.date));
+}
+
+export function weekTotals(events, from, to) {
+  const ev = events.filter((e) => e.date >= from && e.date <= to);
+  return {
+    count: ev.length,
+    min: ev.reduce((a, e) => a + e.min, 0),
+    load: ev.reduce((a, e) => a + e.load, 0),
+    km: ev.filter((e) => e.sport !== 'natacao').reduce((a, e) => a + e.km, 0)
+  };
+}
+
+// relação aguda:crônica — carga dos últimos 7 dias ÷ média semanal dos últimos 28
+export function acwr(events, today = todayISO()) {
+  const a = weekTotals(events, addDays(today, -6), today).load;
+  const c = weekTotals(events, addDays(today, -27), today).load / 4;
+  if (!c) return null;
+  return { ratio: a / c, acute: a, chronic: c };
+}
+
+// ---------- força ----------
+export const toNum = (v) => parseFloat(String(v ?? '').replace(',', '.')) || 0;
+// 1RM estimado (Epley); só faz sentido para cargas com até ~12 repetições
+export function e1rm(kg, reps) {
+  kg = toNum(kg);
+  reps = toNum(reps);
+  if (!kg || !reps) return 0;
+  if (reps === 1) return kg;
+  return kg * (1 + Math.min(reps, 12) / 30);
+}
+export const bestE1rm = (sets) => Math.max(0, ...sets.filter((x) => x.done).map((x) => e1rm(x.kg, x.reps)));
+
+// Recordes de uma sessão comparados ao histórico anterior a ela
+export function sessionRecords(data, s) {
+  const recs = [];
+  const prior = data.sessions.filter((x) => x.id !== s.id && x.log && (x.date < s.date || (x.date === s.date && (x.startedAt || '') < (s.startedAt || ''))));
+  for (const k of Object.keys(s.log || {})) {
+    const e = s.log[k];
+    const cur = bestE1rm(e.sets);
+    if (!cur) continue;
+    let prev = 0;
+    for (const p of prior) for (const kk of Object.keys(p.log)) if (p.log[kk].exerciseId === e.exerciseId) prev = Math.max(prev, bestE1rm(p.log[kk].sets));
+    if (prev && cur > prev + 0.01) recs.push({ exerciseId: e.exerciseId, value: cur, prev });
+  }
+  return recs;
+}
+
+// Sessão anterior do mesmo treino (para comparar)
+export function previousSession(data, s) {
+  return data.sessions
+    .filter((x) => x.id !== s.id && x.workoutId === s.workoutId && x.status === 'done' && (x.date + (x.startedAt || '')) < (s.date + (s.startedAt || 'z')))
+    .sort((a, b) => (b.date + (b.startedAt || '')).localeCompare(a.date + (a.startedAt || '')))[0];
+}
+
+// Parse de arquivo GPX (Strava, Garmin…): distância, duração, elevação e FC média
+export function parseGPX(text) {
+  const doc = new DOMParser().parseFromString(text, 'application/xml');
+  const pts = [...doc.getElementsByTagName('trkpt')];
+  if (!pts.length) throw new Error('nenhum ponto de trajeto encontrado');
+  const R = 6371;
+  const rad = (x) => (x * Math.PI) / 180;
+  let dist = 0, up = 0, hrSum = 0, hrN = 0, prev = null;
+  const times = [];
+  for (const p of pts) {
+    const lat = Number(p.getAttribute('lat')), lon = Number(p.getAttribute('lon'));
+    const ele = Number(p.getElementsByTagName('ele')[0]?.textContent);
+    const t = p.getElementsByTagName('time')[0]?.textContent;
+    if (t) times.push(new Date(t).getTime());
+    const hrEl = [...p.getElementsByTagName('*')].find((n) => n.localName === 'hr');
+    if (hrEl) { hrSum += Number(hrEl.textContent) || 0; hrN++; }
+    if (prev) {
+      const dLat = rad(lat - prev.lat), dLon = rad(lon - prev.lon);
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(prev.lat)) * Math.cos(rad(lat)) * Math.sin(dLon / 2) ** 2;
+      dist += 2 * R * Math.asin(Math.sqrt(a));
+      if (!isNaN(ele) && !isNaN(prev.ele) && ele > prev.ele) up += ele - prev.ele;
+    }
+    prev = { lat, lon, ele };
+  }
+  const type = (doc.getElementsByTagName('type')[0]?.textContent || '').toLowerCase();
+  const sport = /bik|cycl|ride/.test(type) ? 'bike' : /swim/.test(type) ? 'natacao' : /hik/.test(type) ? 'trilha' : /walk/.test(type) ? 'caminhada' : /run/.test(type) ? 'corrida' : '';
+  const start = times.length ? new Date(times[0]) : null;
+  return {
+    sport,
+    distance: Math.round(dist * 100) / 100,
+    duration: times.length > 1 ? Math.round((times[times.length - 1] - times[0]) / 1000) : null,
+    elevation: Math.round(up) || '',
+    hr: hrN ? Math.round(hrSum / hrN) : '',
+    date: start ? toISO(start) : null,
+    time: start ? `${pad(start.getHours())}:${pad(start.getMinutes())}` : null
   };
 }

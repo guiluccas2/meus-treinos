@@ -4,6 +4,7 @@ import { bestSession, fmtDate, formatLabel, scoreLabel, todayISO, uid, WORKOUT_C
 import { TEMPLATES, buildFromTemplate } from '../benchmarks.js';
 import { Empty, Icon, Modal, go, useHashRoute } from '../components/ui.jsx';
 import Plans from './Plans.jsx';
+import Library from './Library.jsx';
 import { useStartWorkout } from './Today.jsx';
 
 const LS_TAB = 'mt:wtab';
@@ -157,9 +158,11 @@ function Standalone() {
 
 export default function Workouts() {
   const route = useHashRoute();
-  let tab = route.page === 'planilhas' ? 'planilhas' : route.id;
-  if (tab !== 'planilhas' && tab !== 'avulsos') {
-    try { tab = localStorage.getItem(LS_TAB) || 'avulsos'; } catch { tab = 'avulsos'; }
+  const TABS = ['planilhas', 'avulsos', 'exercicios'];
+  let tab = route.page === 'planilhas' ? 'planilhas' : route.page === 'exercicios' ? 'exercicios' : route.id;
+  if (!TABS.includes(tab)) {
+    try { tab = localStorage.getItem(LS_TAB) || 'planilhas'; } catch { tab = 'planilhas'; }
+    if (!TABS.includes(tab)) tab = 'planilhas';
   }
   const setTab = (t) => {
     try { localStorage.setItem(LS_TAB, t); } catch {}
@@ -167,14 +170,13 @@ export default function Workouts() {
   };
   return (
     <div className="page">
-      <div className="ph">
-        <div><h1>Treinos</h1></div>
-        <div className="seg">
-          <button className={tab === 'avulsos' ? 'on' : ''} onClick={() => setTab('avulsos')}>Avulsos</button>
-          <button className={tab === 'planilhas' ? 'on' : ''} onClick={() => setTab('planilhas')}>Planilhas</button>
-        </div>
+      <h1>Treinos</h1>
+      <div className="seg big">
+        <button className={tab === 'planilhas' ? 'on' : ''} onClick={() => setTab('planilhas')}>Planilhas</button>
+        <button className={tab === 'avulsos' ? 'on' : ''} onClick={() => setTab('avulsos')}>Avulsos</button>
+        <button className={tab === 'exercicios' ? 'on' : ''} onClick={() => setTab('exercicios')}>Exercícios</button>
       </div>
-      {tab === 'planilhas' ? <Plans /> : <Standalone />}
+      {tab === 'planilhas' ? <Plans /> : tab === 'exercicios' ? <Library embedded /> : <Standalone />}
     </div>
   );
 }

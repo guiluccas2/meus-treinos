@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import { useData } from '../store.jsx';
-import { addDays, buildSchedule, fmtDate, workoutAny, getActivePlan, MONTHS, parseISO, todayISO, toISO, sessionVolume, WEEKDAYS } from '../model.js';
+import { activityName, fmtDist, fmtDur, sportOf, addDays, buildSchedule, fmtDate, workoutAny, getActivePlan, MONTHS, parseISO, todayISO, toISO, sessionVolume, WEEKDAYS } from '../model.js';
 import { Empty, Icon } from '../components/ui.jsx';
 import WorkoutPreview from '../components/WorkoutPreview.jsx';
 import { planStats, useStartWorkout } from './Today.jsx';
 
-export default function CalendarPage() {
+export default function CalendarPage({ embedded }) {
   const { data } = useData();
   const today = todayISO();
   const active = getActivePlan(data, today);
@@ -15,7 +15,8 @@ export default function CalendarPage() {
   const [sel, setSel] = useState(today);
   const start = useStartWorkout();
   const sched = useMemo(() => (plan ? buildSchedule(plan, data.sessions, today) : new Map()), [plan, data.sessions, today]);
-  if (!plan) return <div className="page"><Empty title="Nenhuma planilha ainda" icon="cal"><a className="btn" href="#/planilhas/importar">Importar do Word</a></Empty></div>;
+  if (!plan) return <div className="page"><Empty title="Nenhuma planilha ainda" icon="cal"><a className="btn" href="#/treinos/planilhas/importar">Importar do Word</a></Empty></div>;
+  const actsOf = (iso) => (data.activities || []).filter((a) => a.date === iso);
 
   const first = parseISO(month + '-01');
   const gridStart = addDays(month + '-01', -first.getDay());
@@ -30,10 +31,10 @@ export default function CalendarPage() {
   const entries = sched.get(sel) || [];
 
   return (
-    <div className="page">
+    <div className={embedded ? 'stack' : 'page'}>
       <div className="ph">
         <div>
-          <h1>Calendário</h1>
+          {!embedded && <h1>Calendário</h1>}
           <div className="sub">{plan.mode === 'rotation' ? 'Modo rodízio — a sequência avança só quando você treina' : 'Dias fixos da semana'}</div>
         </div>
         {data.plans.length > 1 && (
@@ -69,6 +70,9 @@ export default function CalendarPage() {
                         </span>
                       );
                     })}
+                    {actsOf(iso).map((a) => (
+                      <span key={a.id} className="wchip done" style={{ '--w': sportOf(a.sport).color }}><span className="full">{sportOf(a.sport).icon} {activityName(a)}</span></span>
+                    ))}
                   </span>
                 </button>
               );
@@ -88,7 +92,14 @@ export default function CalendarPage() {
             <div className="sub">{fmtDate(plan.start, { year: true })} → {fmtDate(plan.end, { year: true })} · {st.done}/{st.planned} treinos feitos</div>
           </div>
           <h2 className="day-title">{fmtDate(sel, { long: true })}</h2>
-          {!entries.length && <div className="card rest"><b>Sem treino previsto</b></div>}
+          {!entries.length && !actsOf(sel).length && <div className="card rest"><b>Sem treino previsto</b></div>}
+          {actsOf(sel).map((a) => (
+            <a key={a.id} className="card row gap8" href={'#/atividade/' + a.id}>
+              <span className="ico" style={{ '--c': sportOf(a.sport).color }}>{sportOf(a.sport).icon}</span>
+              <span className="grow"><b>{activityName(a)}</b><div className="sub">{[fmtDur(a.duration), fmtDist(a)].filter(Boolean).join(' · ')}</div></span>
+              <Icon name="next" size={16} />
+            </a>
+          ))}
           {entries.map((e, i) => {
             const w = wById(e.workoutId);
             const session = e.sessionId && data.sessions.find((x) => x.id === e.sessionId);
@@ -104,7 +115,7 @@ export default function CalendarPage() {
                     </div>
                   </div>
                   {session ? (
-                    <a className="btn ghost sm" href={'#/treino/' + session.id}>Abrir</a>
+                    <a className="btn ghost sm" href={'#/treino/' + session.id + (session.status === 'done' ? '/resumo' : '')}>Abrir</a>
                   ) : (
                     <button className="btn sm" onClick={() => start(plan, w, sel <= today ? sel : today)}>{sel < today ? 'Registrar' : sel === today ? 'Iniciar' : 'Fazer hoje'}</button>
                   )}
