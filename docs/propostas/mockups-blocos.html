@@ -1,0 +1,203 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">
+<style>
+:root{--bg:#0f1115;--s1:#181b22;--s2:#20242d;--ln:#2a2f3a;--tx:#e8eaf0;--mut:#8b93a5;--ac:#c6f432;--ink:#111;
+--run:#4cc9f0;--bike:#f7b801;--swim:#b388ff;--ok:#38d39f;--warn:#ff5d73}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#e9ebef;font-family:Inter,sans-serif;color:var(--tx);padding:40px;width:max-content}
+.grid{display:flex;gap:44px;flex-wrap:nowrap}
+.cell{display:flex;flex-direction:column;gap:14px;width:390px}
+.cap{color:#15181e;font-size:15px;line-height:1.4}
+.cap b{display:block;font-size:19px;margin-bottom:4px}
+.phone{width:390px;height:844px;background:var(--bg);border-radius:44px;overflow:hidden;position:relative;
+ box-shadow:0 0 0 10px #111,0 20px 50px rgba(0,0,0,.35);display:flex;flex-direction:column}
+.sb{height:46px;display:flex;justify-content:space-between;align-items:center;padding:0 28px;font-weight:600;font-size:15px;flex:none}
+.content{flex:1;overflow:hidden;padding:4px 16px 0}
+.tabs{flex:none;height:78px;border-top:1px solid var(--ln);background:#0b0d10;display:flex;justify-content:space-around;padding-top:10px}
+.tab{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;color:var(--mut);width:70px}
+.tab.on{color:var(--ac)}
+.tab i{font-style:normal;font-size:20px;line-height:22px}
+h1{font-size:28px;font-weight:800;letter-spacing:-.5px}
+h2{font-size:13px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.8px;margin:18px 2px 8px}
+.mut{color:var(--mut)}
+.card{background:var(--s1);border:1px solid var(--ln);border-radius:18px;padding:14px}
+.row{display:flex;align-items:center;gap:10px}
+.sp{flex:1}
+.pill{font-size:11px;font-weight:700;padding:3px 8px;border-radius:99px;background:var(--s2);color:var(--mut)}
+.pill.ac{background:rgba(198,244,50,.14);color:var(--ac)}
+.btn{background:var(--ac);color:var(--ink);font-weight:800;border-radius:14px;padding:15px;text-align:center;font-size:17px}
+.btn.sec{background:var(--s2);color:var(--tx);font-weight:700}
+.chip{padding:8px 12px;border-radius:12px;background:var(--s2);font-size:13px;font-weight:600;color:var(--tx)}
+.chip.on{background:var(--ac);color:var(--ink)}
+.bar{height:6px;border-radius:9px;background:var(--s2);overflow:hidden}.bar>i{display:block;height:100%;background:var(--ac);border-radius:9px}
+.dot{width:10px;height:10px;border-radius:50%;flex:none}
+.big{font-size:34px;font-weight:800;letter-spacing:-1px}
+.mono{font-family:'JetBrains Mono',monospace}
+.ico{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-size:19px;flex:none}
+/* week strip */
+.week{display:flex;justify-content:space-between;margin-top:12px}
+.wd{width:44px;text-align:center;padding:8px 0;border-radius:14px;font-size:12px;color:var(--mut)}
+.wd b{display:block;font-size:17px;color:var(--tx);margin-top:2px}
+.wd.today{background:var(--ac);color:#111}.wd.today b{color:#111}
+.marks{display:flex;gap:3px;justify-content:center;margin-top:5px;height:6px}.marks span{width:6px;height:6px;border-radius:50%}
+/* session */
+.ex{background:var(--s1);border:1px solid var(--ln);border-radius:16px;padding:12px 14px;margin-bottom:8px}
+.ex.done{opacity:.55}
+.ex.cur{border:2px solid var(--ac);padding:12px 13px}
+.check{width:26px;height:26px;border-radius:50%;border:2px solid var(--ln);display:grid;place-items:center;font-size:14px;flex:none;font-weight:900}
+.check.on{background:var(--ok);border-color:var(--ok);color:#06210f}
+.sets{margin-top:10px;display:grid;grid-template-columns:28px 1fr 74px 64px 44px;gap:6px;align-items:center;font-size:14px}
+.sets .h{font-size:10px;color:var(--mut);font-weight:700;text-transform:uppercase;letter-spacing:.5px}
+.inp{background:var(--s2);border-radius:10px;height:42px;display:grid;place-items:center;font-weight:800;font-size:18px}
+.inp.ph{color:#59606f;font-weight:600}
+.inp.act{outline:2px solid var(--ac)}
+.sc{width:40px;height:40px;border-radius:12px;background:var(--s2);display:grid;place-items:center;font-weight:900;color:var(--mut)}
+.sc.on{background:var(--ok);color:#06210f}
+.prev{color:var(--mut);font-size:13px}
+.n{color:var(--mut);font-weight:700;text-align:center}
+.rest{position:absolute;left:12px;right:12px;bottom:90px;background:#232a12;border:1px solid #4d6215;border-radius:18px;padding:12px 14px}
+.dock{position:absolute;left:0;right:0;bottom:0;height:84px;background:#0b0d10;border-top:1px solid var(--ln);display:flex;align-items:center;gap:10px;padding:0 16px 14px}
+/* chart */
+.chart{display:flex;align-items:flex-end;gap:10px;height:150px;padding-top:8px}
+.col{flex:1;display:flex;flex-direction:column-reverse;gap:2px;align-items:stretch}
+.col span{display:block;border-radius:4px}
+.xl{display:flex;gap:10px;margin-top:6px}.xl span{flex:1;text-align:center;font-size:11px;color:var(--mut)}
+.lg{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin-top:10px}
+.lg span{display:flex;align-items:center;gap:5px}
+.kpi{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.kpi .card{padding:12px}
+.kpi small{font-size:11px;color:var(--mut);font-weight:600;text-transform:uppercase;letter-spacing:.5px}
+.kpi b{display:block;font-size:22px;margin-top:3px}
+.field{background:var(--s1);border:1px solid var(--ln);border-radius:14px;padding:10px 14px}
+.field small{font-size:11px;color:var(--mut);font-weight:700;text-transform:uppercase;letter-spacing:.5px}
+.field div{font-size:22px;font-weight:800;margin-top:2px}
+.seg{display:flex;background:var(--s2);border-radius:12px;padding:3px}.seg span{flex:1;text-align:center;padding:8px;font-size:13px;font-weight:700;color:var(--mut);border-radius:10px}.seg span.on{background:var(--s1);color:var(--tx)}
+.rpe{display:flex;gap:4px}.rpe span{flex:1;height:38px;border-radius:9px;background:var(--s2);display:grid;place-items:center;font-weight:800;font-size:14px;color:var(--mut)}
+.rpe span.on{background:var(--ac);color:#111}
+.ring{width:230px;height:230px;border-radius:50%;margin:20px auto 0;display:grid;place-items:center;
+ background:conic-gradient(var(--ac) 0 62%, var(--s2) 62% 100%);position:relative}
+.ring::after{content:'';position:absolute;inset:14px;border-radius:50%;background:var(--bg)}
+.ring div{position:relative;z-index:1;text-align:center}
+.li{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--ln)}
+.li:last-child{border-bottom:0}
+.fab{position:absolute;right:18px;bottom:96px;width:58px;height:58px;border-radius:20px;background:var(--ac);color:#111;font-size:32px;font-weight:600;display:grid;place-items:center;box-shadow:0 8px 20px rgba(0,0,0,.5)}
+.up{color:var(--ok);font-weight:700}
+</style></head><body>
+<style>
+.blk{background:var(--s1);border:2px solid var(--bc);border-radius:18px;padding:12px 12px 10px;margin-bottom:8px;position:relative}
+.bh{display:flex;align-items:center;gap:8px}
+.tag{font-size:11px;font-weight:800;letter-spacing:.6px;padding:3px 8px;border-radius:8px;background:var(--bc);color:#111}
+.exl{display:flex;align-items:center;gap:10px;padding:8px 0}
+.lt{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;font-weight:900;font-size:13px;flex:none;background:var(--s2);color:var(--tx)}
+.lt.on{background:var(--bc);color:#111}
+.link{position:absolute;left:26px;width:2px;background:var(--bc);opacity:.5}
+.rt{display:grid;gap:5px;margin-top:6px;font-size:13px}
+.rt .h{font-size:10px;color:var(--mut);font-weight:700;text-transform:uppercase;letter-spacing:.5px}
+.cellv{background:var(--s2);border-radius:9px;height:38px;display:flex;align-items:center;justify-content:center;gap:6px;font-weight:800;font-size:14px}
+.cellv.ok{background:rgba(56,211,159,.16);color:var(--ok)}
+.cellv.now{outline:2px solid var(--bc);background:var(--s2)}
+.cellv.ph{color:#59606f;font-weight:600}
+.vl{color:var(--mut);font-weight:700;font-size:12px}
+.flow{display:flex;align-items:center;gap:6px;margin-top:10px;font-size:12px;color:var(--mut)}
+.flow b{color:var(--tx)}
+.st{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:var(--s1);border:1px solid var(--ln);margin-bottom:6px}
+.st.now{border:2px solid var(--bc);padding:9px 11px}
+.st.done{opacity:.55}
+.rdots{display:flex;gap:6px}.rdots span{flex:1;height:8px;border-radius:9px;background:var(--s2)}
+</style></head><body><div class="grid">
+
+<!-- A. BISET -->
+<div class="cell" id="b1">
+<div class="phone">
+ <div class="sb"><span>06:31</span><span>▮▮▮ 95%</span></div>
+ <div class="content" style="padding-bottom:180px">
+  <div class="row"><span class="mut" style="font-size:22px">⌄</span><div class="sp" style="text-align:center"><div style="font-weight:800;font-size:16px">Treino B · Costas e bíceps</div><div class="mono" style="font-size:13px;color:var(--ac)">● 31:05</div></div><span style="color:var(--ac);font-weight:700">Concluir</span></div>
+  <div class="row" style="margin:12px 0 12px"><div class="bar sp"><i style="width:46%"></i></div><span class="mut" style="font-size:12px;font-weight:700">13/28 séries</span></div>
+  <div class="ex done row"><div class="check on">✓</div><div class="sp"><b>Puxada frontal</b><div class="mut" style="font-size:12px">4 séries · 60 kg × 10</div></div></div>
+
+  <div class="blk" style="--bc:#4cc9f0">
+   <div class="bh"><span class="tag">BISET</span><b style="font-size:14px">Volta 2 de 4</b><span class="sp"></span><span class="mut" style="font-size:12px">descanso 90s após a volta</span></div>
+   <div class="exl" style="margin-top:4px"><div class="lt on">A1</div><div class="sp"><b>Rosca direta barra W</b><div class="mut" style="font-size:12px">4 × 10–12 · anterior 30 × 12</div></div></div>
+   <div class="exl"><div class="lt">A2</div><div class="sp"><b>Tríceps corda</b><div class="mut" style="font-size:12px">4 × 12–15 · anterior 25 × 15</div></div></div>
+   <div class="rt" style="grid-template-columns:44px 1fr 1fr 40px">
+    <span class="h">Volta</span><span class="h" style="text-align:center">A1 · kg × reps</span><span class="h" style="text-align:center">A2 · kg × reps</span><span></span>
+    <span class="vl">1</span><div class="cellv ok">32 × 12 ✓</div><div class="cellv ok">25 × 15 ✓</div><span class="up" style="text-align:center">✓</span>
+    <span class="vl" style="color:#4cc9f0">2 ▸</span><div class="cellv ok">32 × 11 ✓</div><div class="cellv now">25 × <span class="mut">15</span></div><span></span>
+    <span class="vl">3</span><div class="cellv ph">32 × 12</div><div class="cellv ph">25 × 15</div><span></span>
+    <span class="vl">4</span><div class="cellv ph">32 × 12</div><div class="cellv ph">25 × 15</div><span></span>
+   </div>
+   <div class="flow"><span>Ordem:</span><b>A1</b>→<b>A2</b>→<span>descanso 90s</span>→<span>repete</span></div>
+  </div>
+
+  <div class="ex row"><div class="check">3</div><div class="sp"><b>Remada curvada</b><div class="mut" style="font-size:12px">4 × 8–10 · última: 50 kg × 10</div></div></div>
+ </div>
+ <div class="rest" style="background:#0f2430;border-color:#1d5970">
+  <div class="row"><div><div style="font-size:11px;font-weight:700;color:#4cc9f0;letter-spacing:.6px">SEM DESCANSO · VÁ PARA A2</div><div style="font-size:21px;font-weight:800;margin-top:2px">Tríceps corda</div><div class="mut" style="font-size:13px">25 kg × 15 · volta 2</div></div><span class="sp"></span>
+  <div class="mono" style="font-size:13px;color:var(--mut);text-align:right">transição<br><b style="font-size:20px;color:var(--tx)">0:08</b></div></div>
+ </div>
+ <div class="dock"><div class="btn sec" style="flex:1;padding:13px">Editar</div><div class="btn" style="flex:2.4;padding:13px;background:#4cc9f0">✓ Concluir A2 · volta 2</div></div>
+</div>
+<div class="cap"><b>A · Biset (em andamento)</b>O bloco aparece como uma unidade só, com uma tabela por <b style="display:inline;font-size:15px">volta</b>: cada linha é uma volta com A1 e A2 lado a lado. Ao concluir A1, o app manda direto para A2, <b style="display:inline;font-size:15px">sem descanso</b>, e mostra só um cronômetro de transição. O descanso de 90s só começa ao fechar a volta.</div>
+</div>
+
+<!-- B. TRISET - descanso após volta -->
+<div class="cell" id="b2">
+<div class="phone">
+ <div class="sb"><span>06:48</span><span>▮▮▮ 93%</span></div>
+ <div class="content" style="padding-bottom:180px">
+  <div class="row"><span class="mut" style="font-size:22px">⌄</span><div class="sp" style="text-align:center"><div style="font-weight:800;font-size:16px">Treino C · Pernas e core</div><div class="mono" style="font-size:13px;color:var(--ac)">● 18:20</div></div><span style="color:var(--ac);font-weight:700">Concluir</span></div>
+  <div class="row" style="margin:12px 0 12px"><div class="bar sp"><i style="width:30%"></i></div><span class="mut" style="font-size:12px;font-weight:700">9/30 séries</span></div>
+
+  <div class="blk" style="--bc:#f77f00">
+   <div class="bh"><span class="tag">TRISET</span><b style="font-size:14px">Volta 1 de 3 ✓</b><span class="sp"></span><span class="mut" style="font-size:12px">descanso 2 min</span></div>
+   <div style="margin-top:8px">
+    <div class="st" style="background:var(--s2);border:0"><div class="lt" style="background:rgba(56,211,159,.16);color:var(--ok)">B1</div><div class="sp"><b>Agachamento livre</b><div class="mut" style="font-size:12px">V1: 100 kg × 8</div></div><div class="rdots" style="width:64px"><span style="background:var(--ok)"></span><span style="background:var(--ln)"></span><span style="background:var(--ln)"></span></div></div>
+    <div class="st" style="background:var(--s2);border:0"><div class="lt" style="background:rgba(56,211,159,.16);color:var(--ok)">B2</div><div class="sp"><b>Afundo búlgaro</b><div class="mut" style="font-size:12px">V1: 16 kg × 10 cada perna</div></div><div class="rdots" style="width:64px"><span style="background:var(--ok)"></span><span style="background:var(--ln)"></span><span style="background:var(--ln)"></span></div></div>
+    <div class="st" style="background:var(--s2);border:0"><div class="lt" style="background:rgba(56,211,159,.16);color:var(--ok)">B3</div><div class="sp"><b>Salto na caixa</b><div class="mut" style="font-size:12px">V1: 60 cm × 8</div></div><div class="rdots" style="width:64px"><span style="background:var(--ok)"></span><span style="background:var(--ln)"></span><span style="background:var(--ln)"></span></div></div>
+   </div>
+   <div class="flow"><span>Toque num exercício para ver e editar todas as voltas</span></div>
+  </div>
+
+  <div class="ex row"><div class="check">2</div><div class="sp"><b>Cadeira extensora</b><div class="mut" style="font-size:12px">3 × 12 · drop-set na última</div></div></div>
+  <div class="ex row"><div class="check">3</div><div class="sp"><b>Prancha</b><div class="mut" style="font-size:12px">3 × 45"</div></div></div>
+ </div>
+ <div class="rest" style="background:#2a1a08;border-color:#6b3c0b">
+  <div class="row"><div><div style="font-size:11px;font-weight:700;color:#f77f00;letter-spacing:.6px">DESCANSO · VOLTA</div><div class="mono" style="font-size:30px;font-weight:800">1:24</div></div><span class="sp"></span>
+  <div class="chip">−15</div><div class="chip">+15</div><div class="chip" style="background:#f77f00;color:#111">Pular</div></div>
+  <div class="bar" style="margin-top:8px;background:#4a2c0c"><i style="width:30%;background:#f77f00"></i></div>
+  <div class="mut" style="font-size:12px;margin-top:6px">A seguir: <b style="color:var(--tx)">volta 2</b> · B1 Agachamento 100 kg × 8</div>
+ </div>
+ <div class="dock"><div class="btn" style="flex:1;padding:13px;background:#f77f00">Começar volta 2</div></div>
+</div>
+<div class="cap"><b>B · Triset (descanso entre voltas)</b>Com 3 ou mais exercícios a tabela ficaria apertada, então cada exercício vira uma linha com bolinhas mostrando as voltas feitas. O descanso só começa depois do último exercício (B3), e a barra embaixo avisa por onde a próxima volta começa.</div>
+</div>
+
+<!-- C. CIRCUITO -->
+<div class="cell" id="b3">
+<div class="phone">
+ <div class="sb"><span>07:10</span><span>▮▮▮ 90%</span></div>
+ <div class="content" style="padding-bottom:110px">
+  <div class="row"><span class="mut" style="font-size:22px">⌄</span><div class="sp" style="text-align:center"><div style="font-weight:800;font-size:16px">Circuito funcional</div><div class="mono" style="font-size:13px;color:var(--ac)">● 14:52</div></div><span style="color:var(--ac);font-weight:700">Concluir</span></div>
+  <div class="card" style="margin-top:12px;text-align:center;border-color:#2f6b52;background:#0f1f19">
+   <div class="row"><span class="pill" style="background:#38d39f;color:#06210f">CIRCUITO</span><span class="sp"></span><span class="mut" style="font-size:12px">40s trabalho · 20s troca · 2 min entre voltas</span></div>
+   <div class="row" style="margin-top:10px;align-items:flex-end"><div style="text-align:left"><div class="mut" style="font-size:12px;font-weight:700">VOLTA</div><div class="big">3<span class="mut" style="font-size:20px"> / 4</span></div></div><span class="sp"></span>
+    <div style="text-align:right"><div class="mut" style="font-size:12px;font-weight:700;color:#38d39f">TRABALHO</div><div class="mono" style="font-size:44px;font-weight:800;line-height:1">0:23</div></div></div>
+   <div class="bar" style="margin-top:10px"><i style="width:42%;background:#38d39f"></i></div>
+   <div class="rdots" style="margin-top:12px"><span style="background:#38d39f"></span><span style="background:#38d39f"></span><span style="background:#38d39f;opacity:.5"></span><span></span></div>
+  </div>
+  <h2>Estações · volta 3</h2>
+  <div class="st done" style="--bc:#38d39f"><div class="check on">✓</div><div class="sp"><b>Kettlebell swing</b><div class="mut" style="font-size:12px">24 kg · 15 reps</div></div><span class="mut" style="font-size:12px">V2: 24×15</span></div>
+  <div class="st done"><div class="check on">✓</div><div class="sp"><b>Flexão de braço</b><div class="mut" style="font-size:12px">peso corporal · 14 reps</div></div><span class="mut" style="font-size:12px">V2: 15</span></div>
+  <div class="st now" style="--bc:#38d39f">
+   <div class="check" style="border-color:#38d39f;color:#38d39f">3</div><div class="sp"><b style="font-size:16px">Remada TRX</b><div class="mut" style="font-size:12px">anterior (V2): 12 reps</div></div>
+   <div class="inp" style="width:56px;height:40px;font-size:16px;outline:2px solid #38d39f">12</div><span class="mut" style="font-size:12px">reps</span>
+  </div>
+  <div class="st"><div class="check">4</div><div class="sp"><b>Burpee</b><div class="mut" style="font-size:12px">meta 10 · V2: 10</div></div></div>
+  <div class="st"><div class="check">5</div><div class="sp"><b>Prancha com toque no ombro</b><div class="mut" style="font-size:12px">40" · V2: 40"</div></div></div>
+  <div class="card row" style="margin-top:10px;padding:10px 14px;font-size:13px"><span class="mut">Resumo das voltas</span><span class="sp"></span><span class="mono">V1 5:02 · V2 5:10</span><span style="color:var(--ac)"> ›</span></div>
+ </div>
+ <div class="dock"><div class="btn sec" style="flex:1.3;padding:13px">⏸ Pausar</div><div class="btn" style="flex:2.6;padding:13px;background:#38d39f;color:#06210f">✓ Feito → Burpee</div></div>
+</div>
+<div class="cap"><b>C · Circuito</b>Quando o treino inteiro é um circuito, a tela gira em torno da <b style="display:inline;font-size:15px">volta</b>. O topo mostra a volta atual e o tempo da estação, e a lista mostra as estações da volta. Ao lado de cada estação aparece o resultado da volta anterior. Funciona por tempo (40s/20s, com bipe) ou por reps, quando você toca em "Feito".</div>
+</div>
+
+</div></body></html>
