@@ -23,7 +23,7 @@ const readJSON = (k, fb) => {
 export function migrate(d) {
   const base = emptyData();
   const out = { ...base, ...d, settings: { ...base.settings, ...(d.settings || {}) } };
-  for (const k of ['types', 'methods', 'exercises', 'plans', 'sessions']) if (!Array.isArray(out[k])) out[k] = base[k];
+  for (const k of ['types', 'methods', 'exercises', 'plans', 'sessions', 'activities']) if (!Array.isArray(out[k])) out[k] = base[k];
   return out;
 }
 

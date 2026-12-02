@@ -9,20 +9,24 @@ import WorkoutEditor from './pages/WorkoutEditor.jsx';
 import { setAlertSettings } from './alerts.js';
 import PlanEditor from './pages/PlanEditor.jsx';
 import Session from './pages/Session.jsx';
-import Library from './pages/Library.jsx';
 import ExerciseEditor from './pages/ExerciseEditor.jsx';
 import Progress from './pages/Progress.jsx';
 import Settings from './pages/Settings.jsx';
+import History from './pages/History.jsx';
+import ActivityForm from './pages/ActivityForm.jsx';
+import ExerciseDetail from './pages/ExerciseDetail.jsx';
 
 const NAV = [
   ['hoje', 'Hoje', 'home'],
-  ['calendario', 'Calendário', 'cal'],
   ['treinos', 'Treinos', 'list'],
-  ['exercicios', 'Exercícios', 'dumbbell'],
+  ['historico', 'Histórico', 'cal'],
   ['evolucao', 'Evolução', 'chart'],
-  ['config', 'Ajustes', 'gear']
+  ['config', 'Mais', 'dots']
 ];
-const SECTION = { planilha: 'treinos', planilhas: 'treinos', avulso: 'treinos', exercicio: 'exercicios', treino: 'hoje' };
+const SECTION = {
+  planilha: 'treinos', planilhas: 'treinos', avulso: 'treinos', exercicio: 'treinos', exercicios: 'treinos', treino: 'hoje',
+  calendario: 'historico', atividade: 'historico'
+};
 
 export function SyncBadge({ compact }) {
   const { sync, syncNow } = useData();
@@ -59,17 +63,19 @@ export default function App() {
   }, [theme, mode]);
 
   const section = SECTION[route.page] || route.page;
-  const inSession = route.page === 'treino';
+  const inSession = route.page === 'treino' || route.page === 'atividade';
   let page;
   switch (route.page) {
     case 'calendario': page = <CalendarPage />; break;
+    case 'historico': page = <History />; break;
+    case 'atividade': page = <ActivityForm id={route.id} sport={route.sub} />; break;
     case 'treinos':
+    case 'exercicios':
     case 'planilhas': page = <Workouts />; break;
     case 'avulso': page = <WorkoutEditor id={route.id} />; break;
     case 'planilha': page = <PlanEditor id={route.id} />; break;
     case 'treino': page = <Session id={route.id} />; break;
-    case 'exercicios': page = <Library />; break;
-    case 'exercicio': page = <ExerciseEditor id={route.id} />; break;
+    case 'exercicio': page = route.sub === 'editar' ? <ExerciseEditor id={route.id} /> : <ExerciseDetail id={route.id} />; break;
     case 'evolucao': page = <Progress />; break;
     case 'config': page = <Settings />; break;
     default: page = <Today />;
@@ -98,7 +104,7 @@ export default function App() {
       <main className="main">{page}</main>
       {!inSession && (
         <nav className="tabbar">
-          {NAV.slice(0, 5).map(([id, label, icon]) => (
+          {NAV.map(([id, label, icon]) => (
             <a key={id} href={'#/' + id} className={section === id ? 'on' : ''}>
               <Icon name={icon} size={22} />
               <span>{label}</span>

@@ -142,7 +142,7 @@ export default function ExerciseEditor({ id }) {
     <div className="page">
       <div className="ph">
         <div style={{ flex: 1, minWidth: 0 }}>
-          <a className="sub backlink" href="#/exercicios">‹ Exercícios</a>
+          <a className="sub backlink" href={"#/exercicio/" + ex.id}>‹ {ex.name}</a>
           <input className="title-in" value={ex.name} onChange={(e) => mu((x) => (x.name = e.target.value))} aria-label="Nome do exercício" />
         </div>
       </div>

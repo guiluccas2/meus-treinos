@@ -29,6 +29,12 @@ const paths = {
   pause: 'M8 5v14M16 5v14',
   next: 'M9 5l7 7-7 7',
   bell: 'M6 16V11a6 6 0 1 1 12 0v5l2 2H4zM10 21h4',
+  dots: 'M5 12h.01M12 12h.01M19 12h.01',
+  info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8h.01',
+  history: 'M3 12a9 9 0 1 0 2.6-6.4L3 8M3 3v5h5M12 7v5l3 2',
+  trophy: 'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3',
+  chevdown: 'M6 9l6 6 6-6',
+  note: 'M5 4h14v16H5zM9 9h6M9 13h6M9 17h3',
   fire: 'M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-6 1 1 2 2 3 2 0-2-1-4 0-6z'
 };
 
@@ -159,7 +165,10 @@ export function ExerciseModal({ exerciseId, onClose, extra }) {
       {ex.notes && <p className="cues">{ex.notes}</p>}
       {extra}
       <div style={{ marginTop: 14 }}>
-        <a className="btn ghost sm" href={`#/exercicio/${ex.id}`} onClick={onClose}><Icon name="edit" size={16} /> Editar exercício e mídia</a>
+        <div className="row gap6 wrap">
+          <a className="btn ghost sm" href={`#/exercicio/${ex.id}`} onClick={onClose}><Icon name="chart" size={16} /> Histórico e recordes</a>
+          <a className="btn ghost sm" href={`#/exercicio/${ex.id}/editar`} onClick={onClose}><Icon name="edit" size={16} /> Editar exercício e mídia</a>
+        </div>
       </div>
     </Modal>
   );

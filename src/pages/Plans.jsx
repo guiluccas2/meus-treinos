@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useData } from '../store.jsx';
-import { addDays, daysBetween, fmtDate, getActivePlan, PERIOD_LABEL, planStatus, setPlanActive, todayISO, uid, WORKOUT_COLORS, workoutStats, WEEKDAYS_LONG } from '../model.js';
+import { addDays, buildSchedule, daysBetween, fmtDate, getActivePlan, planStatus, WEEKDAYS, setPlanActive, todayISO, uid, WORKOUT_COLORS, workoutStats, WEEKDAYS_LONG } from '../model.js';
 import { applyDraft, datesFromName, docxToText, parsePlanText } from '../importDocx.js';
 import { Empty, Field, Icon, Modal, WeekdayPicker, go, useHashRoute } from '../components/ui.jsx';
+import { planStats, useStartWorkout } from './Today.jsx';
 
 const SUGGEST = { 1: [[1]], 2: [[1], [4]], 3: [[1], [3], [5]], 4: [[1], [2], [4], [5]], 5: [[1], [2], [3], [4], [5]], 6: [[1], [2], [3], [4], [5], [6]] };
 
@@ -160,6 +161,98 @@ export function clonePlan(p, start) {
   return c;
 }
 
+const daysLabel = (p) => {
+  const set = new Set(p.mode === 'rotation' ? p.rotationDays || [] : p.workouts.flatMap((w) => w.weekdays || []));
+  if (set.size === 7) return 'todos os dias';
+  return [1, 2, 3, 4, 5, 6, 0].filter((d) => set.has(d)).map((d) => WEEKDAYS[d]).join(', ');
+};
+
+function PlanActions({ p, active, done }) {
+  const { update } = useData();
+  return (
+    <div className="row gap6 wrap">
+      <a className="btn sm ghost" href={'#/planilha/' + p.id}><Icon name="edit" size={15} /> Editar</a>
+      {active ? (
+        <button className="btn sm ghost" onClick={() => update((d) => setPlanActive(d, p.id, false))}>Desativar</button>
+      ) : (
+        <button className="btn sm ghost" onClick={() => update((d) => setPlanActive(d, p.id, true))}>Tornar ativa</button>
+      )}
+      <button className="btn sm ghost" title="Duplicar para o próximo bloco" onClick={() => {
+        const c = clonePlan(p, addDays(p.end, 1));
+        update((d) => d.plans.push(c));
+        go('#/planilha/' + c.id);
+      }}><Icon name="copy" size={15} /> Duplicar</button>
+      <button className="btn sm ghost danger" title="Excluir" onClick={() => {
+        if (!confirm(`Excluir a planilha "${p.name}" e seus ${done} registros de treino?`)) return;
+        update((d) => {
+          d.plans = d.plans.filter((x) => x.id !== p.id);
+          d.sessions = d.sessions.filter((s) => s.planId !== p.id);
+          if (d.activePlanId === p.id) d.activePlanId = null;
+        });
+      }}><Icon name="trash" size={15} /></button>
+    </div>
+  );
+}
+
+function ActivePlan({ plan }) {
+  const { data } = useData();
+  const today = todayISO();
+  const start = useStartWorkout();
+  const sched = useMemo(() => buildSchedule(plan, data.sessions, today), [plan, data.sessions, today]);
+  const st = planStats(plan, sched, data.sessions, today);
+  const done = data.sessions.filter((s) => s.planId === plan.id && s.status === 'done').length;
+  const nextOf = (wid) => {
+    for (const k of [...sched.keys()].filter((k) => k >= today).sort()) {
+      const e = sched.get(k).find((x) => x.workoutId === wid && (x.status === 'planned' || x.status === 'today'));
+      if (e) return k;
+    }
+    return null;
+  };
+  return (
+    <div className="card pact">
+      <div className="row between gap8">
+        <h2 style={{ margin: 0, fontSize: 19 }}>{plan.name}</h2>
+        <span className="tag" style={{ '--c': 'var(--ac)' }}>● ATIVA</span>
+      </div>
+      <div className="sub" style={{ marginTop: 4 }}>
+        {fmtDate(plan.start, { year: true })} → {fmtDate(plan.end, { year: true })} · {plan.mode === 'rotation' ? 'Rodízio' : 'Dias fixos'}{daysLabel(plan) ? ` · ${daysLabel(plan)}` : ''}
+      </div>
+      {planStatus(plan, today) === 'futura' ? (
+        <div className="note" style={{ marginTop: 10 }}>Começa em {daysBetween(today, plan.start)} dias.</div>
+      ) : (
+        <>
+          <div className="row gap8" style={{ marginTop: 10 }}>
+            <div className="bar grow" style={{ margin: 0 }}><div style={{ width: st.pct + '%' }} /></div>
+            <b style={{ fontSize: 12 }}>Sem {st.week}/{st.weeks}</b>
+          </div>
+          <div className="row between sub" style={{ marginTop: 6 }}>
+            <span>{st.done} de {st.planned} treinos feitos</span>
+            <span>{st.planned ? Math.round((st.done / st.planned) * 100) : 100}% de aderência</span>
+          </div>
+        </>
+      )}
+      <div className="pw-list">
+        {plan.workouts.map((w) => {
+          const nx = nextOf(w.id);
+          const isToday = nx === today;
+          return (
+            <div key={w.id} className="pw">
+              <a className="pw-l" href={'#/planilha/' + plan.id} style={{ background: w.color }}>{w.name.replace(/^treino\s*/i, '').slice(0, 2) || w.name[0]}</a>
+              <a className="pw-t" href={'#/planilha/' + plan.id}>
+                <b>{w.name}{w.subtitle ? <span className="mut"> · {w.subtitle}</span> : null}</b>
+                <small className="mut">{workoutStats(w).ex} exercício{workoutStats(w).ex === 1 ? '' : 's'}{nx ? ` · ${isToday ? 'hoje' : fmtDate(nx, { long: true }).split(',')[0].slice(0, 3).toLowerCase() + ', ' + fmtDate(nx)}` : ''}</small>
+              </a>
+              {isToday ? <span className="tag" style={{ '--c': 'var(--ac)' }}>HOJE</span> : null}
+              <button className="btn xs ghost" title="Fazer agora" onClick={() => start(plan, w, today)} disabled={!workoutStats(w).ex}><Icon name="play" size={12} fill="currentColor" stroke={0} /></button>
+            </div>
+          );
+        })}
+      </div>
+      <div style={{ marginTop: 12 }}><PlanActions p={plan} active done={done} /></div>
+    </div>
+  );
+}
+
 export default function Plans() {
   const { data, update } = useData();
   const route = useHashRoute();
@@ -190,66 +283,50 @@ export default function Plans() {
     return null;
   }
 
-  const sorted = [...data.plans].sort((a, b) => (b.start || '').localeCompare(a.start || ''));
+  const others = data.plans.filter((p) => p.id !== active?.id).sort((a, b) => (b.start || '').localeCompare(a.start || ''));
   return (
     <>
-      <div className="ph">
-        <div>
-          <div className="sub">Planilhas têm período (início e fim), treinos e dias da semana</div>
-        </div>
-        <div className="row gap8 wrap">
-          <a className="btn ghost" href="#/treinos/planilhas/importar"><Icon name="upload" size={18} /> Importar do Word</a>
-          <button className="btn" onClick={createBlank}><Icon name="plus" size={18} /> Nova planilha</button>
-        </div>
+      <div className="row gap8 wrap">
+        <button className="btn" onClick={createBlank}><Icon name="plus" size={18} /> Nova planilha</button>
+        <a className="btn ghost" href="#/treinos/planilhas/importar"><Icon name="upload" size={18} /> Importar do Word</a>
       </div>
-      {!sorted.length && <Empty title="Nenhuma planilha" icon="list"><p>Importe seu arquivo do Word ou crie do zero.</p></Empty>}
-      <div className="plist">
-        {sorted.map((p) => {
-          const status = planStatus(p, today);
-          const done = data.sessions.filter((s) => s.planId === p.id && s.status === 'done').length;
-          return (
-            <div key={p.id} className={'card pcard' + (active?.id === p.id ? ' active' : '')}>
-              <div className="row between gap8">
-                <a href={'#/planilha/' + p.id} className="pcard-t">
-                  <h2>{p.name}</h2>
-                  <div className="sub">{fmtDate(p.start, { year: true })} → {fmtDate(p.end, { year: true })} · {p.mode === 'rotation' ? 'Rodízio' : 'Dias fixos'}</div>
-                </a>
-                <span className="row gap6">
-                  {active?.id === p.id && <span className="tag" style={{ '--c': 'var(--ok)' }}>ativa</span>}
-                  <span className="tag neutral">{PERIOD_LABEL[status]}</span>
-                </span>
-              </div>
-              <div className="row gap6 wrap" style={{ margin: '10px 0' }}>
-                {p.workouts.map((w) => (
-                  <span key={w.id} className="tag neutral"><i className="cdot" style={{ background: w.color }} /> {w.name} · {workoutStats(w).ex} ex.</span>
-                ))}
-              </div>
-              <div className="sub">{done} treinos registrados{active?.id === p.id ? ' · planilha ativa' : p.inactive ? ' · desativada' : ''}</div>
-              <div className="row gap6 wrap" style={{ marginTop: 12 }}>
-                <a className="btn sm" href={'#/planilha/' + p.id}><Icon name="edit" size={15} /> Editar</a>
-                {active?.id === p.id ? (
-                  <button className="btn sm ghost" onClick={() => update((d) => setPlanActive(d, p.id, false))}>Desativar</button>
-                ) : (
-                  <button className="btn sm ghost" onClick={() => update((d) => setPlanActive(d, p.id, true))}>Tornar ativa</button>
-                )}
-                <button className="btn sm ghost" onClick={() => {
-                  const c = clonePlan(p, addDays(p.end, 1));
-                  update((d) => d.plans.push(c));
-                  go('#/planilha/' + c.id);
-                }}><Icon name="copy" size={15} /> Duplicar p/ próximo bloco</button>
-                <button className="btn sm ghost danger" onClick={() => {
-                  if (!confirm(`Excluir a planilha "${p.name}" e seus ${done} registros de treino?`)) return;
-                  update((d) => {
-                    d.plans = d.plans.filter((x) => x.id !== p.id);
-                    d.sessions = d.sessions.filter((s) => s.planId !== p.id);
-                    if (d.activePlanId === p.id) d.activePlanId = null;
-                  });
-                }}><Icon name="trash" size={15} /></button>
-              </div>
-            </div>
-          );
-        })}
-      </div>
+      {!data.plans.length && <Empty title="Nenhuma planilha" icon="list"><p>Cadastre sua planilha com data de início e fim, ou importe o arquivo do Word.</p></Empty>}
+      {active && (
+        <>
+          <div className="kl">Ativa</div>
+          <ActivePlan plan={active} />
+        </>
+      )}
+      {others.length > 0 && (
+        <>
+          <div className="kl" style={{ marginTop: 4 }}>Próximas e anteriores</div>
+          <div className="plist">
+            {others.map((p) => {
+              const status = planStatus(p, today);
+              const done = data.sessions.filter((s) => s.planId === p.id && s.status === 'done').length;
+              const label = p.inactive && status === 'ativa' ? 'desativada' : status === 'futura' ? 'agendada' : status === 'encerrada' ? 'encerrada' : 'no período';
+              return (
+                <details key={p.id} className="card pcard">
+                  <summary className="row gap8">
+                    <i className="cdot" style={{ background: status === 'futura' ? 'var(--mut)' : 'var(--line)' }} />
+                    <div className="grow" style={{ minWidth: 0 }}>
+                      <b className={status === 'encerrada' ? 'mut' : ''}>{p.name}</b>
+                      <div className="sub">{fmtDate(p.start, { year: true })} → {fmtDate(p.end, { year: true })} · {label} · {done} treinos</div>
+                    </div>
+                    <Icon name="chevdown" size={18} />
+                  </summary>
+                  <div className="row gap6 wrap" style={{ margin: '10px 0' }}>
+                    {p.workouts.map((w) => (
+                      <span key={w.id} className="tag neutral"><i className="cdot" style={{ background: w.color }} /> {w.name} · {workoutStats(w).ex} ex.</span>
+                    ))}
+                  </div>
+                  <PlanActions p={p} active={false} done={done} />
+                </details>
+              );
+            })}
+          </div>
+        </>
+      )}
       {action === 'importar' && <ImportModal onClose={() => go('#/treinos/planilhas')} />}
     </>
   );
