@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<style>
+:root{--bg:#0f1115;--s1:#181b22;--s2:#20242d;--ln:#2a2f3a;--tx:#e8eaf0;--mut:#8b93a5;--ac:#c6f432;--ink:#111;
+--run:#4cc9f0;--bike:#f7b801;--swim:#b388ff;--ok:#38d39f;--warn:#ff5d73}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#e9ebef;font-family:Inter,sans-serif;color:var(--tx);padding:40px;width:max-content}
+.grid{display:flex;gap:44px;flex-wrap:nowrap}
+.cell{display:flex;flex-direction:column;gap:14px;width:390px}
+.cap{color:#15181e;font-size:15px;line-height:1.4}
+.cap b{display:block;font-size:19px;margin-bottom:4px}
+.phone{width:390px;height:844px;background:var(--bg);border-radius:44px;overflow:hidden;position:relative;
+ box-shadow:0 0 0 10px #111,0 20px 50px rgba(0,0,0,.35);display:flex;flex-direction:column}
+.sb{height:46px;display:flex;justify-content:space-between;align-items:center;padding:0 28px;font-weight:600;font-size:15px;flex:none}
+.content{flex:1;overflow:hidden;padding:4px 16px 0}
+.tabs{flex:none;height:78px;border-top:1px solid var(--ln);background:#0b0d10;display:flex;justify-content:space-around;padding-top:10px}
+.tab{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;color:var(--mut);width:70px}
+.tab.on{color:var(--ac)}
+.tab i{font-style:normal;font-size:20px;line-height:22px}
+h1{font-size:28px;font-weight:800;letter-spacing:-.5px}
+h2{font-size:13px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.8px;margin:18px 2px 8px}
+.mut{color:var(--mut)}
+.card{background:var(--s1);border:1px solid var(--ln);border-radius:18px;padding:14px}
+.row{display:flex;align-items:center;gap:10px}
+.sp{flex:1}
+.pill{font-size:11px;font-weight:700;padding:3px 8px;border-radius:99px;background:var(--s2);color:var(--mut)}
+.pill.ac{background:rgba(198,244,50,.14);color:var(--ac)}
+.btn{background:var(--ac);color:var(--ink);font-weight:800;border-radius:14px;padding:15px;text-align:center;font-size:17px}
+.btn.sec{background:var(--s2);color:var(--tx);font-weight:700}
+.chip{padding:8px 12px;border-radius:12px;background:var(--s2);font-size:13px;font-weight:600;color:var(--tx)}
+.chip.on{background:var(--ac);color:var(--ink)}
+.bar{height:6px;border-radius:9px;background:var(--s2);overflow:hidden}.bar>i{display:block;height:100%;background:var(--ac);border-radius:9px}
+.dot{width:10px;height:10px;border-radius:50%;flex:none}
+.big{font-size:34px;font-weight:800;letter-spacing:-1px}
+.mono{font-family:'JetBrains Mono',monospace}
+.ico{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-size:19px;flex:none}
+/* week strip */
+.week{display:flex;justify-content:space-between;margin-top:12px}
+.wd{width:44px;text-align:center;padding:8px 0;border-radius:14px;font-size:12px;color:var(--mut)}
+.wd b{display:block;font-size:17px;color:var(--tx);margin-top:2px}
+.wd.today{background:var(--ac);color:#111}.wd.today b{color:#111}
+.marks{display:flex;gap:3px;justify-content:center;margin-top:5px;height:6px}.marks span{width:6px;height:6px;border-radius:50%}
+/* session */
+.ex{background:var(--s1);border:1px solid var(--ln);border-radius:16px;padding:12px 14px;margin-bottom:8px}
+.ex.done{opacity:.55}
+.ex.cur{border:2px solid var(--ac);padding:12px 13px}
+.check{width:26px;height:26px;border-radius:50%;border:2px solid var(--ln);display:grid;place-items:center;font-size:14px;flex:none;font-weight:900}
+.check.on{background:var(--ok);border-color:var(--ok);color:#06210f}
+.sets{margin-top:10px;display:grid;grid-template-columns:28px 1fr 74px 64px 44px;gap:6px;align-items:center;font-size:14px}
+.sets .h{font-size:10px;color:var(--mut);font-weight:700;text-transform:uppercase;letter-spacing:.5px}
+.inp{background:var(--s2);border-radius:10px;height:42px;display:grid;place-items:center;font-weight:800;font-size:18px}
+.inp.ph{color:#59606f;font-weight:600}
+.inp.act{outline:2px solid var(--ac)}
+.sc{width:40px;height:40px;border-radius:12px;background:var(--s2);display:grid;place-items:center;font-weight:900;color:var(--mut)}
+.sc.on{background:var(--ok);color:#06210f}
+.prev{color:var(--mut);font-size:13px}
+.n{color:var(--mut);font-weight:700;text-align:center}
+.rest{position:absolute;left:12px;right:12px;bottom:90px;background:#232a12;border:1px solid #4d6215;border-radius:18px;padding:12px 14px}
+.dock{position:absolute;left:0;right:0;bottom:0;height:84px;background:#0b0d10;border-top:1px solid var(--ln);display:flex;align-items:center;gap:10px;padding:0 16px 14px}
+/* chart */
+.chart{display:flex;align-items:flex-end;gap:10px;height:150px;padding-top:8px}
+.col{flex:1;display:flex;flex-direction:column-reverse;gap:2px;align-items:stretch}
+.col span{display:block;border-radius:4px}
+.xl{display:flex;gap:10px;margin-top:6px}.xl span{flex:1;text-align:center;font-size:11px;color:var(--mut)}
+.lg{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin-top:10px}
+.lg span{display:flex;align-items:center;gap:5px}
+.kpi{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.kpi .card{padding:12px}
+.kpi small{font-size:11px;color:var(--mut);font-weight:600;text-transform:uppercase;letter-spacing:.5px}
+.kpi b{display:block;font-size:22px;margin-top:3px}
+.field{background:var(--s1);border:1px solid var(--ln);border-radius:14px;padding:10px 14px}
+.field small{font-size:11px;color:var(--mut);font-weight:700;text-transform:uppercase;letter-spacing:.5px}
+.field div{font-size:22px;font-weight:800;margin-top:2px}
+.seg{display:flex;background:var(--s2);border-radius:12px;padding:3px}.seg span{flex:1;text-align:center;padding:8px;font-size:13px;font-weight:700;color:var(--mut);border-radius:10px}.seg span.on{background:var(--s1);color:var(--tx)}
+.rpe{display:flex;gap:4px}.rpe span{flex:1;height:38px;border-radius:9px;background:var(--s2);display:grid;place-items:center;font-weight:800;font-size:14px;color:var(--mut)}
+.rpe span.on{background:var(--ac);color:#111}
+.ring{width:230px;height:230px;border-radius:50%;margin:20px auto 0;display:grid;place-items:center;
+ background:conic-gradient(var(--ac) 0 62%, var(--s2) 62% 100%);position:relative}
+.ring::after{content:'';position:absolute;inset:14px;border-radius:50%;background:var(--bg)}
+.ring div{position:relative;z-index:1;text-align:center}
+.li{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--ln)}
+.li:last-child{border-bottom:0}
+.fab{position:absolute;right:18px;bottom:96px;width:58px;height:58px;border-radius:20px;background:var(--ac);color:#111;font-size:32px;font-weight:600;display:grid;place-items:center;box-shadow:0 8px 20px rgba(0,0,0,.5)}
+.up{color:var(--ok);font-weight:700}
+</style></head><body>
+<div class="grid">
+
+<!-- 1. HOJE -->
+<div class="cell" id="s1">
+<div class="phone">
+ <div class="sb"><span>06:00</span><span>▮▮▮ 100%</span></div>
+ <div class="content">
+  <div class="row"><div><div class="mut" style="font-size:14px">Quarta, 2 de dezembro</div><h1>Bom treino, Gui</h1></div></div>
+  <div class="week">
+   <div class="wd">Seg<b>30</b><div class="marks"><span style="background:var(--ac)"></span></div></div>
+   <div class="wd">Ter<b>1</b><div class="marks"><span style="background:var(--run)"></span></div></div>
+   <div class="wd today">Qua<b>2</b><div class="marks"><span style="background:#111"></span></div></div>
+   <div class="wd">Qui<b>3</b><div class="marks"><span style="background:var(--ln)"></span></div></div>
+   <div class="wd">Sex<b>4</b><div class="marks"><span style="background:var(--ln)"></span></div></div>
+   <div class="wd">Sáb<b>5</b><div class="marks"><span style="background:var(--ln)"></span><span style="background:var(--ln)"></span></div></div>
+   <div class="wd">Dom<b>6</b><div class="marks"></div></div>
+  </div>
+  <h2>Treino de hoje</h2>
+  <div class="card" style="padding:16px">
+   <div class="row"><span class="pill ac">HIPERTROFIA 12 SEM</span><span class="sp"></span><span class="mut" style="font-size:12px">Semana 3 de 12</span></div>
+   <div style="font-size:24px;font-weight:800;margin-top:10px">Treino A · Peito e ombros</div>
+   <div class="mut" style="font-size:14px;margin-top:4px">8 exercícios · 28 séries · ~65 min</div>
+   <div class="mut" style="font-size:13px;margin-top:10px;line-height:1.6">Supino reto · Supino inclinado halteres · Crucifixo máquina · Desenvolvimento · Elevação lateral · +3</div>
+   <div class="btn" style="margin-top:14px">▶ Iniciar treino</div>
+   <div class="mut" style="font-size:12px;text-align:center;margin-top:8px">Última vez: 25/nov · 62 min · 9.840 kg de volume</div>
+  </div>
+  <h2>Registrar outra coisa</h2>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+   <div class="card row" style="padding:12px"><div class="ico" style="background:rgba(198,244,50,.12)">⚡</div><div><b style="font-size:15px">Treino avulso</b><div class="mut" style="font-size:12px">AMRAP, EMOM…</div></div></div>
+   <div class="card row" style="padding:12px"><div class="ico" style="background:rgba(76,201,240,.12)">🏃</div><div><b style="font-size:15px">Corrida</b><div class="mut" style="font-size:12px">km, pace, FC</div></div></div>
+   <div class="card row" style="padding:12px"><div class="ico" style="background:rgba(247,184,1,.12)">🚴</div><div><b style="font-size:15px">Bike</b><div class="mut" style="font-size:12px">km, watts</div></div></div>
+   <div class="card row" style="padding:12px"><div class="ico" style="background:rgba(179,136,255,.12)">🏊</div><div><b style="font-size:15px">Natação</b><div class="mut" style="font-size:12px">m, pace/100</div></div></div>
+  </div>
+  <h2>Esta semana</h2>
+  <div class="card row" style="justify-content:space-around;text-align:center">
+   <div><b style="font-size:20px">2</b><div class="mut" style="font-size:11px">sessões</div></div>
+   <div><b style="font-size:20px">1h52</b><div class="mut" style="font-size:11px">tempo</div></div>
+   <div><b style="font-size:20px">412</b><div class="mut" style="font-size:11px">carga (UA)</div></div>
+   <div><b style="font-size:20px">8,2</b><div class="mut" style="font-size:11px">km</div></div>
+  </div>
+ </div>
+ <div class="tabs"><div class="tab on"><i>◉</i>Hoje</div><div class="tab"><i>☰</i>Treinos</div><div class="tab"><i>▦</i>Histórico</div><div class="tab"><i>↗</i>Evolução</div><div class="tab"><i>⋯</i>Mais</div></div>
+</div>
+<div class="cap"><b>1 · Hoje</b>Abre direto no que importa: o treino do dia da planilha ativa, com um botão grande para começar. Atalhos para treino avulso e para registrar corrida, bike e natação.</div>
+</div>
+
+<!-- 2. TREINO EM ANDAMENTO -->
+<div class="cell" id="s2">
+<div class="phone">
+ <div class="sb"><span>06:24</span><span>▮▮▮ 96%</span></div>
+ <div class="content" style="padding-bottom:180px">
+  <div class="row"><span class="mut" style="font-size:22px">⌄</span><div class="sp" style="text-align:center"><div style="font-weight:800;font-size:16px">Treino A · Peito e ombros</div><div class="mono" style="font-size:13px;color:var(--ac)">● 23:41</div></div><span style="color:var(--ac);font-weight:700">Concluir</span></div>
+  <div class="row" style="margin:12px 0 4px"><div class="bar sp"><i style="width:34%"></i></div><span class="mut" style="font-size:12px;font-weight:700">10/28 séries</span></div>
+  <div class="row" style="gap:6px;margin:8px 0 12px"><span class="pill" style="background:rgba(56,211,159,.15);color:var(--ok)">✓ 2 feitos</span><span class="pill ac">1 em andamento</span><span class="pill">5 faltam</span></div>
+
+  <div class="ex done row"><div class="check on">✓</div><div class="sp"><b>Supino reto com barra</b><div class="mut" style="font-size:12px">4 séries · 80 kg × 10</div></div></div>
+  <div class="ex done row"><div class="check on">✓</div><div class="sp"><b>Supino inclinado halteres</b><div class="mut" style="font-size:12px">4 séries · 30 kg × 12</div></div></div>
+
+  <div class="ex cur">
+   <div class="row"><div class="check" style="border-color:var(--ac);color:var(--ac)">3</div><div class="sp"><b style="font-size:17px">Crucifixo máquina</b><div class="mut" style="font-size:12px">Meta 4 × 12–15 · descanso 60s</div></div><span class="mut">ⓘ</span></div>
+   <div class="sets">
+    <span class="h">Sér</span><span class="h">Anterior</span><span class="h" style="text-align:center">kg</span><span class="h" style="text-align:center">reps</span><span></span>
+    <span class="n">1</span><span class="prev">50 × 15</span><div class="inp">55</div><div class="inp">14</div><div class="sc on">✓</div>
+    <span class="n">2</span><span class="prev">50 × 13</span><div class="inp">55</div><div class="inp">12</div><div class="sc on">✓</div>
+    <span class="n">3</span><span class="prev">50 × 12</span><div class="inp act">55</div><div class="inp ph">12</div><div class="sc">✓</div>
+    <span class="n">4</span><span class="prev">50 × 12</span><div class="inp ph">55</div><div class="inp ph">12</div><div class="sc">✓</div>
+   </div>
+   <div class="row" style="margin-top:10px;font-size:13px"><span style="color:var(--ac);font-weight:700">+ Série</span><span class="sp"></span><span class="mut">✎ Anotação</span></div>
+  </div>
+
+  <div class="ex row"><div class="check">4</div><div class="sp"><b>Desenvolvimento halteres</b><div class="mut" style="font-size:12px">4 × 8–10 · última: 24 kg × 10</div></div></div>
+  <div class="ex row"><div class="check">5</div><div class="sp"><b>Elevação lateral</b><div class="mut" style="font-size:12px">4 × 15 · última: 10 kg × 15</div></div></div>
+ </div>
+ <div class="rest">
+  <div class="row"><div><div style="font-size:11px;font-weight:700;color:var(--ac);letter-spacing:.6px">DESCANSO</div><div class="mono" style="font-size:30px;font-weight:800">0:42</div></div><span class="sp"></span>
+  <div class="chip">−15</div><div class="chip">+15</div><div class="chip" style="background:var(--ac);color:#111">Pular</div></div>
+  <div class="bar" style="margin-top:8px;background:#3a4618"><i style="width:70%"></i></div>
+  <div class="mut" style="font-size:12px;margin-top:6px">A seguir: série 3 · 55 kg × 12</div>
+ </div>
+ <div class="dock"><div class="btn sec" style="flex:1;padding:13px">⏸ Pausar</div><div class="btn" style="flex:2;padding:13px">✓ Concluir série 3</div></div>
+</div>
+<div class="cap"><b>2 · Treino em andamento</b>Uma tela só: o que foi feito, o que está em andamento e o que falta. Ao lado de cada série aparece o que você fez da última vez. Os campos já vêm com o peso anterior, então na maioria das vezes basta tocar em ✓.</div>
+</div>
+
+<!-- 3. DESCANSO TELA CHEIA -->
+<div class="cell" id="s3">
+<div class="phone">
+ <div class="sb"><span>06:26</span><span>▮▮▮ 96%</span></div>
+ <div class="content" style="text-align:center">
+  <div class="row"><span class="mut" style="font-size:22px">⌄</span><span class="sp"></span><span class="mono" style="color:var(--ac);font-size:13px">● 25:10</span></div>
+  <div style="font-size:13px;font-weight:700;color:var(--mut);letter-spacing:1px;margin-top:20px">DESCANSO</div>
+  <div class="ring"><div><div class="mono" style="font-size:64px;font-weight:800">0:37</div><div class="mut" style="font-size:14px">de 1:00</div></div></div>
+  <div class="row" style="justify-content:center;gap:10px;margin-top:24px"><div class="chip" style="padding:12px 20px;font-size:16px">−15s</div><div class="chip" style="padding:12px 20px;font-size:16px">+15s</div><div class="chip" style="padding:12px 20px;font-size:16px">+30s</div></div>
+  <div class="card" style="margin-top:28px;text-align:left">
+   <div style="font-size:11px;font-weight:700;color:var(--mut);letter-spacing:.6px">PRÓXIMA</div>
+   <div class="row" style="margin-top:6px"><div class="sp"><b style="font-size:18px">Crucifixo máquina</b><div class="mut" style="font-size:13px">Série 4 de 4</div></div><div style="text-align:right"><b style="font-size:22px">55 kg</b><div class="mut" style="font-size:13px">× 12 reps</div></div></div>
+  </div>
+  <div class="card" style="margin-top:8px;text-align:left;padding:12px 14px">
+   <div class="row"><span class="mut" style="font-size:13px">Depois</span><span class="sp"></span><b style="font-size:14px">Desenvolvimento halteres · 24 kg</b></div>
+  </div>
+  <div class="mut" style="font-size:12px;margin-top:22px">🔔 Vibra e toca um som em 3-2-1, mesmo com a tela bloqueada</div>
+ </div>
+ <div class="dock"><div class="btn" style="flex:1;padding:14px">Começar série agora</div></div>
+</div>
+<div class="cap"><b>3 · Descanso</b>Começa sozinho ao concluir uma série. O relógio é grande para ler de longe, dá para ajustar o tempo com um toque e mostra o que vem a seguir, com o peso, para você já preparar a carga.</div>
+</div>
+
+<!-- 4. TREINOS / PLANILHAS -->
+<div class="cell" id="s4">
+<div class="phone">
+ <div class="sb"><span>06:01</span><span>▮▮▮ 100%</span></div>
+ <div class="content">
+  <h1>Treinos</h1>
+  <div class="seg" style="margin-top:12px"><span class="on">Planilhas</span><span>Avulsos</span><span>Exercícios</span></div>
+  <h2>Ativa</h2>
+  <div class="card" style="border-color:#4d6215">
+   <div class="row"><b style="font-size:19px">Hipertrofia 12 semanas</b><span class="sp"></span><span class="pill ac">● ATIVA</span></div>
+   <div class="mut" style="font-size:13px;margin-top:4px">16/nov/2026 → 07/fev/2027 · Seg, Qua, Sex</div>
+   <div class="row" style="margin-top:12px"><div class="bar sp"><i style="width:22%"></i></div><span style="font-size:12px;font-weight:700">Sem 3/12</span></div>
+   <div class="row mut" style="font-size:12px;margin-top:6px"><span>7 de 8 treinos feitos</span><span class="sp"></span><span>88% de aderência</span></div>
+   <div style="margin-top:12px">
+    <div class="li"><div class="ico" style="background:var(--ac);color:#111;font-weight:900;font-size:16px">A</div><div class="sp"><b>Peito e ombros</b><div class="mut" style="font-size:12px">8 exercícios · hoje</div></div><span class="pill ac">HOJE</span></div>
+    <div class="li"><div class="ico" style="background:#4cc9f0;color:#111;font-weight:900;font-size:16px">B</div><div class="sp"><b>Costas e bíceps</b><div class="mut" style="font-size:12px">7 exercícios · sex, 4/dez</div></div></div>
+    <div class="li"><div class="ico" style="background:#f77f00;color:#111;font-weight:900;font-size:16px">C</div><div class="sp"><b>Pernas e core</b><div class="mut" style="font-size:12px">9 exercícios · seg, 7/dez</div></div></div>
+   </div>
+  </div>
+  <h2>Próximas e anteriores</h2>
+  <div class="card" style="padding:4px 14px">
+   <div class="li"><span class="dot" style="background:var(--mut)"></span><div class="sp"><b>Força 6 semanas</b><div class="mut" style="font-size:12px">08/fev → 21/mar/2027 · agendada</div></div><span class="mut">›</span></div>
+   <div class="li"><span class="dot" style="background:var(--ln)"></span><div class="sp"><b class="mut">Adaptação</b><div class="mut" style="font-size:12px">05/out → 15/nov · 92% de aderência</div></div><span class="mut">›</span></div>
+  </div>
+ </div>
+ <div class="fab">+</div>
+ <div class="tabs"><div class="tab"><i>◉</i>Hoje</div><div class="tab on"><i>☰</i>Treinos</div><div class="tab"><i>▦</i>Histórico</div><div class="tab"><i>↗</i>Evolução</div><div class="tab"><i>⋯</i>Mais</div></div>
+</div>
+<div class="cap"><b>4 · Planilhas</b>A planilha ativa tem data de início e de fim, a semana em que você está e a aderência. As próximas e as anteriores ficam logo abaixo. Treinos avulsos e a biblioteca de exercícios ficam nas outras abas.</div>
+</div>
+
+<!-- 5. REGISTRAR ATIVIDADE -->
+<div class="cell" id="s5">
+<div class="phone">
+ <div class="sb"><span>18:40</span><span>▮▮▮ 82%</span></div>
+ <div class="content">
+  <div class="row"><span class="mut">Cancelar</span><span class="sp" style="text-align:center;font-weight:800">Nova atividade</span><span style="color:var(--ac);font-weight:700">Salvar</span></div>
+  <div class="row" style="gap:6px;margin-top:16px;flex-wrap:wrap"><span class="chip on">🏃 Corrida</span><span class="chip">🚴 Bike</span><span class="chip">🏊 Natação</span><span class="chip">🥾 Trilha</span><span class="chip">＋</span></div>
+  <div class="seg" style="margin-top:12px"><span>Leve</span><span class="on">Intervalado</span><span>Longo</span><span>Prova</span></div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px">
+   <div class="field"><small>Duração</small><div class="mono">42:30</div></div>
+   <div class="field"><small>Distância</small><div>8,2 <span class="mut" style="font-size:15px">km</span></div></div>
+   <div class="field"><small>Pace médio</small><div class="mono" style="color:var(--run)">5:11<span class="mut" style="font-size:13px"> /km</span></div></div>
+   <div class="field"><small>FC média</small><div>152 <span class="mut" style="font-size:15px">bpm</span></div></div>
+   <div class="field"><small>Elevação</small><div>64 <span class="mut" style="font-size:15px">m</span></div></div>
+   <div class="field"><small>Data</small><div style="font-size:17px;padding:3px 0">Hoje, 18:00</div></div>
+  </div>
+  <h2>Esforço percebido (RPE)</h2>
+  <div class="rpe"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span class="on">7</span><span>8</span><span>9</span><span>10</span></div>
+  <div class="row mut" style="font-size:11px;margin-top:4px"><span>muito leve</span><span class="sp"></span><span>máximo</span></div>
+  <div class="card row" style="margin-top:14px;background:#1b2410;border-color:#4d6215">
+   <div class="sp"><div style="font-size:11px;font-weight:700;color:var(--ac);letter-spacing:.6px">CARGA DA SESSÃO</div><div style="font-size:13px;margin-top:2px" class="mut">42,5 min × RPE 7</div></div><b style="font-size:28px">298 <span style="font-size:13px" class="mut">UA</span></b>
+  </div>
+  <div class="field" style="margin-top:10px"><small>Anotações</small><div style="font-size:15px;font-weight:500;color:var(--mut)">6 × 800 m a 4:30, rec. 2 min trote</div></div>
+  <div class="mut" style="font-size:12px;text-align:center;margin-top:12px">⇪ Importar de arquivo .GPX / .FIT (Strava, Garmin)</div>
+ </div>
+</div>
+<div class="cap"><b>5 · Corrida, bike e natação</b>Um formulário curto para cada modalidade, com os campos que importam (pace por km ou por 100 m na natação). Com o esforço percebido (RPE), o app calcula a carga da sessão (minutos × RPE), que fica comparável à musculação.</div>
+</div>
+
+<!-- 6. EVOLUÇÃO -->
+<div class="cell" id="s6">
+<div class="phone">
+ <div class="sb"><span>21:10</span><span>▮▮▮ 70%</span></div>
+ <div class="content">
+  <h1>Evolução</h1>
+  <div class="seg" style="margin-top:12px"><span>4 sem</span><span class="on">8 sem</span><span>Planilha</span><span>Ano</span></div>
+  <h2>Carga semanal (UA)</h2>
+  <div class="card">
+   <div class="chart">
+    <div class="col"><span style="height:46px;background:var(--ac)"></span><span style="height:22px;background:var(--run)"></span><span style="height:10px;background:var(--bike)"></span></div>
+    <div class="col"><span style="height:50px;background:var(--ac)"></span><span style="height:26px;background:var(--run)"></span><span style="height:14px;background:var(--swim)"></span></div>
+    <div class="col"><span style="height:40px;background:var(--ac)"></span><span style="height:30px;background:var(--run)"></span></div>
+    <div class="col"><span style="height:56px;background:var(--ac)"></span><span style="height:24px;background:var(--run)"></span><span style="height:18px;background:var(--bike)"></span></div>
+    <div class="col"><span style="height:58px;background:var(--ac)"></span><span style="height:30px;background:var(--run)"></span><span style="height:12px;background:var(--swim)"></span></div>
+    <div class="col"><span style="height:30px;background:var(--ac)"></span><span style="height:12px;background:var(--run)"></span></div>
+    <div class="col"><span style="height:60px;background:var(--ac)"></span><span style="height:34px;background:var(--run)"></span><span style="height:20px;background:var(--bike)"></span></div>
+    <div class="col" style="opacity:.6"><span style="height:28px;background:var(--ac)"></span><span style="height:18px;background:var(--run)"></span></div>
+   </div>
+   <div class="xl"><span>12/out</span><span></span><span>26/out</span><span></span><span>9/nov</span><span></span><span>23/nov</span><span>atual</span></div>
+   <div class="lg"><span><i class="dot" style="background:var(--ac)"></i>Musculação</span><span><i class="dot" style="background:var(--run)"></i>Corrida</span><span><i class="dot" style="background:var(--bike)"></i>Bike</span><span><i class="dot" style="background:var(--swim)"></i>Natação</span></div>
+  </div>
+  <div class="card row" style="margin-top:8px;padding:12px 14px">
+   <div class="sp"><b style="font-size:14px">Relação aguda:crônica 1,12</b><div class="mut" style="font-size:12px">Faixa segura: 0,8 – 1,3</div></div><span class="pill" style="background:rgba(56,211,159,.15);color:var(--ok)">OK</span>
+  </div>
+  <h2>Recordes recentes</h2>
+  <div class="card" style="padding:4px 14px">
+   <div class="li"><span style="font-size:18px">🏆</span><div class="sp"><b>Supino reto</b><div class="mut" style="font-size:12px">1RM estimado · 25/nov</div></div><div style="text-align:right"><b>107 kg</b><div class="up" style="font-size:12px">+4 kg</div></div></div>
+   <div class="li"><span style="font-size:18px">🏆</span><div class="sp"><b>Corrida 5 km</b><div class="mut" style="font-size:12px">melhor tempo · 21/nov</div></div><div style="text-align:right"><b class="mono">23:48</b><div class="up" style="font-size:12px">−0:35</div></div></div>
+   <div class="li"><span style="font-size:18px">🏆</span><div class="sp"><b>Agachamento livre</b><div class="mut" style="font-size:12px">100 kg × 8 · 18/nov</div></div><div style="text-align:right"><b>127 kg</b><div class="up" style="font-size:12px">+6 kg</div></div></div>
+  </div>
+ </div>
+ <div class="tabs"><div class="tab"><i>◉</i>Hoje</div><div class="tab"><i>☰</i>Treinos</div><div class="tab"><i>▦</i>Histórico</div><div class="tab on"><i>↗</i>Evolução</div><div class="tab"><i>⋯</i>Mais</div></div>
+</div>
+<div class="cap"><b>6 · Evolução e carga</b>Todas as modalidades numa mesma medida de carga semanal, com um alerta quando a carga sobe rápido demais (relação aguda:crônica). Os recordes são detectados sozinhos.</div>
+</div>
+
+<!-- 7. EXERCÍCIO DETALHE -->
+<div class="cell" id="s7">
+<div class="phone">
+ <div class="sb"><span>21:12</span><span>▮▮▮ 70%</span></div>
+ <div class="content">
+  <div class="row"><span style="color:var(--ac);font-size:16px">‹ Voltar</span><span class="sp"></span><span style="color:var(--ac)">Editar</span></div>
+  <h1 style="margin-top:10px;font-size:26px">Supino reto com barra</h1>
+  <div class="row" style="gap:6px;margin-top:8px"><span class="pill">Peito</span><span class="pill">Tríceps</span><span class="pill">Barra</span></div>
+  <div class="kpi" style="margin-top:14px">
+   <div class="card"><small>1RM estimado</small><b>107 kg</b></div>
+   <div class="card"><small>Maior carga</small><b>90 kg × 6</b></div>
+   <div class="card"><small>Melhor volume</small><b>3.400 kg</b></div>
+   <div class="card"><small>Sessões</small><b>38</b></div>
+  </div>
+  <h2>1RM estimado · 6 meses</h2>
+  <div class="card">
+   <svg width="326" height="120" viewBox="0 0 326 120">
+    <line x1="0" y1="100" x2="326" y2="100" stroke="#2a2f3a"/><line x1="0" y1="55" x2="326" y2="55" stroke="#2a2f3a" stroke-dasharray="3 4"/><line x1="0" y1="10" x2="326" y2="10" stroke="#2a2f3a" stroke-dasharray="3 4"/>
+    <polyline fill="none" stroke="#c6f432" stroke-width="3" stroke-linejoin="round" points="6,92 40,88 74,84 108,86 142,74 176,66 210,62 244,50 278,42 316,26"/>
+    <circle cx="316" cy="26" r="5" fill="#c6f432"/>
+    <text x="4" y="118" fill="#8b93a5" font-size="10">jun</text><text x="296" y="118" fill="#8b93a5" font-size="10">dez</text>
+    <text x="300" y="18" fill="#e8eaf0" font-size="11" font-weight="700">107</text><text x="4" y="85" fill="#8b93a5" font-size="10">92</text>
+   </svg>
+  </div>
+  <h2>Histórico</h2>
+  <div class="card" style="padding:4px 14px">
+   <div class="li"><div class="sp"><b>25 nov</b><div class="mut" style="font-size:12px">Treino A</div></div><div class="mut" style="font-size:13px;text-align:right">80×10 · 80×10 · 85×8 · 85×7</div></div>
+   <div class="li"><div class="sp"><b>18 nov</b><div class="mut" style="font-size:12px">Treino A</div></div><div class="mut" style="font-size:13px;text-align:right">80×10 · 80×9 · 80×9 · 80×8</div></div>
+   <div class="li"><div class="sp"><b>11 nov</b><div class="mut" style="font-size:12px">Adaptação</div></div><div class="mut" style="font-size:13px;text-align:right">75×12 · 75×12 · 75×10</div></div>
+  </div>
+ </div>
+ <div class="tabs"><div class="tab"><i>◉</i>Hoje</div><div class="tab"><i>☰</i>Treinos</div><div class="tab"><i>▦</i>Histórico</div><div class="tab on"><i>↗</i>Evolução</div><div class="tab"><i>⋯</i>Mais</div></div>
+</div>
+<div class="cap"><b>7 · Exercício</b>Tudo de um exercício num só lugar: recordes, a curva de força e as séries de cada dia. A mesma tela abre ao tocar em ⓘ durante o treino.</div>
+</div>
+
+<!-- 8. RESUMO -->
+<div class="cell" id="s8">
+<div class="phone">
+ <div class="sb"><span>07:06</span><span>▮▮▮ 91%</span></div>
+ <div class="content" style="text-align:center">
+  <div style="font-size:54px;margin-top:22px">💪</div>
+  <h1>Treino concluído!</h1>
+  <div class="mut" style="margin-top:4px">Treino A · Peito e ombros · Semana 3</div>
+  <div class="kpi" style="margin-top:20px;text-align:left">
+   <div class="card"><small>Duração</small><b class="mono">64:12</b></div>
+   <div class="card"><small>Volume</small><b>10.320 kg <span class="up" style="font-size:12px">+5%</span></b></div>
+   <div class="card"><small>Séries</small><b>28 / 28</b></div>
+   <div class="card"><small>Recordes</small><b style="color:var(--ac)">2 🏆</b></div>
+  </div>
+  <div class="card" style="margin-top:10px;text-align:left;padding:4px 14px">
+   <div class="li"><div class="sp"><b>Crucifixo máquina</b></div><span class="up">55 kg (+5)</span></div>
+   <div class="li"><div class="sp"><b>Elevação lateral</b></div><span class="up">12 kg (+2)</span></div>
+   <div class="li"><div class="sp"><b>Supino reto</b></div><span class="mut">igual à última</span></div>
+  </div>
+  <h2 style="text-align:left">Como foi o treino?</h2>
+  <div class="rpe"><span>5</span><span>6</span><span>7</span><span class="on">8</span><span>9</span><span>10</span></div>
+  <div class="field" style="margin-top:10px;text-align:left"><small>Anotação</small><div style="font-size:15px;font-weight:500;color:var(--mut)">Ombro direito incomodou na elevação…</div></div>
+ </div>
+ <div class="dock"><div class="btn" style="flex:1;padding:14px">Salvar treino</div></div>
+</div>
+<div class="cap"><b>8 · Resumo do treino</b>Ao terminar, um resumo comparado com a última vez. O RPE do treino entra no cálculo de carga junto com corrida, bike e natação.</div>
+</div>
+
+</div>
+</body></html>
